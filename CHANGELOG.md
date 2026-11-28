@@ -12,6 +12,9 @@ cuando hay que hacer algo a mano al actualizar.
   avisa por tus canales, pero solo de cuántas líneas cambiaron: el texto lleva contraseñas. La clave SSH del equipo se
   fija la primera vez, y si otro equipo se hace pasar por él, no se le manda la contraseña. Ver y descargar las copias
   es solo para administradores.
+- **Puertos saturados, sin falsas alarmas**: un puerto de switch avisa cuando pasa del 90 % de su velocidad durante 5
+  minutos seguidos (antes bastaba un pico en una lectura), y el aviso dice desde cuándo. El tráfico de cada boca sigue en
+  la tarjeta **Interfaces** del equipo, con su gráfico de hasta 90 días y los errores por minuto.
 
 ## 2.2.2
 

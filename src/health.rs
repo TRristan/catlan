@@ -349,8 +349,10 @@ pub const IF: &[(&str, &str)] = &[
 ];
 const PORT_TYPES: &[i128] = &[6, 23, 62, 69, 71, 117, 161]; // ethernet, PPP (WAN), fast/gigabit, wifi, LAG; fuera loopback, VLAN, túneles
 
-type Counters = HashMap<String, (f64, i128, i128, i128)>;
-/// id de la fuente -> {ifIndex: (hora, entrada, salida, errores)}: un contador solo dice algo frente al anterior
+const SAT_SECS: f64 = 300.0; // un pico de un minuto no es saturación: avisa con 5 min seguidos por encima del 90 %
+
+type Counters = HashMap<String, (f64, i128, i128, i128, Option<f64>)>;
+/// id de la fuente -> {ifIndex: (hora, entrada, salida, errores, saturado desde)}: un contador solo dice algo frente al anterior
 pub static IF_PREV: LazyLock<Mutex<HashMap<i64, Counters>>> = LazyLock::new(Default::default);
 
 /// Puertos con su estado y, desde la segunda lectura, Mbps de entrada/salida y errores por minuto.
@@ -379,10 +381,8 @@ pub fn interfaces(s: &mut dyn Walk, sid: Option<i64>, out: &mut Vec<M>, probs: &
         let mut p = json!({"i": i.parse::<i64>().unwrap_or(0), "name": name, "alias": alias, "up": up, "admin": admin, "speed": speed as i64});
         let rin = c["hin"].get(i).and_then(SV::int);
         let (rout, err) = (g(&c["hout"], i).num(), g(&c["ierr"], i).num() + g(&c["oerr"], i).num());
-        if let Some(rin) = rin {
-            nowc.insert(i.clone(), (t, rin, rout, err));
-        }
-        if let (Some(&(pt, pin, pout, perr)), Some(rin)) = (prev.get(i), rin)
+        let mut sat = None;
+        if let (Some(&(pt, pin, pout, perr, psat)), Some(rin)) = (prev.get(i), rin)
             && t > pt
         {
             let dt = t - pt;
@@ -412,9 +412,16 @@ pub fn interfaces(s: &mut dyn Walk, sid: Option<i64>, out: &mut Vec<M>, probs: &
                     probs.push(format!("{name}: {} errores/min", fmt_g(er)));
                 }
                 if up && speed != 0 && rx.max(tx) > speed as f64 * 0.9 {
-                    probs.push(format!("{name}: al {:.0} % de su capacidad", rx.max(tx) / speed as f64 * 100.0));
+                    let since = psat.unwrap_or(pt); // la lectura es la media desde la anterior: saturado desde entonces
+                    sat = Some(since);
+                    if t - since >= SAT_SECS {
+                        probs.push(format!("{name}: al {:.0} % de su capacidad desde hace {:.0} min", rx.max(tx) / speed as f64 * 100.0, (t - since) / 60.0));
+                    }
                 }
             }
+        }
+        if let Some(rin) = rin {
+            nowc.insert(i.clone(), (t, rin, rout, err, sat));
         }
         if !alias.is_empty() && admin && !up {
             probs.push(format!("{name} ({alias}): caído")); // con descripción = puerto importante (uplink, servidor…): caído es noticia
@@ -1058,15 +1065,30 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        lock(&IF_PREV).insert(99, [("1".into(), (t0 - 60.0, 1_000_000_000_000, 1_000_000_000_000, 0)), ("2".into(), (t0 - 60.0, 200, 100, 0))].into_iter().collect()); // Gi2: el contador bajó (reinicio)
+        lock(&IF_PREV).insert(99, [("1".into(), (t0 - 60.0, 1_000_000_000_000, 1_000_000_000_000, 0, Some(t0 - 360.0))), ("2".into(), (t0 - 60.0, 200, 100, 0, None))].into_iter().collect()); // Gi2: el contador bajó (reinicio)
         let (mut out, mut probs) = (vec![], vec![]);
         let ports = interfaces(&mut FakeIf(sw), Some(99), &mut out, &mut probs).unwrap();
         assert_eq!(ports.iter().map(|p| p.s("name")).collect::<Vec<_>>(), ["Gi1", "Gi2", "Gi4"]);
         assert!((ports[0]["rx"].as_f64().unwrap() - 1000.0).abs() < 2.0 && ports[0]["tx"] == 0.0, "{ports:?}");
         assert!(ports[1].get("rx").is_none()); // sin dato inventado; Gi4 caído no guarda tráfico
         assert_eq!(out.iter().map(|x| x.0.as_str()).collect::<BTreeSet<_>>(), ["err:Gi1", "rx:Gi1", "tx:Gi1"].into());
-        assert_eq!(probs, ["Gi1: al 100 % de su capacidad", "Gi4 (SRV): caído"]);
-        lock(&IF_PREV).insert(98, [("1".into(), (t0 - 1.0, (1i128 << 32) - 1000, 0, 0))].into_iter().collect());
+        assert_eq!(probs, ["Gi1: al 100 % de su capacidad desde hace 6 min", "Gi4 (SRV): caído"]);
+        assert_eq!(lock(&IF_PREV)[&99]["1"].4, Some(t0 - 360.0)); // sigue saturado desde entonces
+        // un minuto saturado, sin racha previa: aún no avisa, pero empieza a contar
+        lock(&IF_PREV).insert(97, [("1".into(), (t0 - 60.0, 0, 0, 0, None))].into_iter().collect());
+        let one: HashMap<String, IndexMap<String, SV>> = [
+            (ifo("type"), col(&[("1", Int(6))])),
+            (ifo("oper"), col(&[("1", Int(1))])),
+            (ifo("speed"), col(&[("1", Int(100))])),
+            (ifo("hin"), col(&[("1", Int(750_000_000))])),
+            (ifo("hout"), col(&[("1", Int(0))])),
+        ]
+        .into_iter()
+        .collect();
+        let mut probs = vec![];
+        interfaces(&mut FakeIf(one), Some(97), &mut vec![], &mut probs).unwrap();
+        assert!(probs.is_empty() && lock(&IF_PREV)[&97]["1"].4.is_some(), "{probs:?}");
+        lock(&IF_PREV).insert(98, [("1".into(), (t0 - 1.0, (1i128 << 32) - 1000, 0, 0, None))].into_iter().collect());
         let old: HashMap<String, IndexMap<String, SV>> = [
             (ifo("type"), col(&[("1", Int(6))])),
             (ifo("oper"), col(&[("1", Int(1))])),
