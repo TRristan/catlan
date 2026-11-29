@@ -35,6 +35,7 @@ const WIPE: &[&str] = &[
     "expiries",
     "syslog",
     "subnets",
+    "newips",
     "tasks",
     "apps",
     "software",

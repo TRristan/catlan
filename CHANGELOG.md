@@ -29,6 +29,9 @@ cuando hay que hacer algo a mano al actualizar.
 - **Impresoras en Hardware**: el tipo **Impresora** lee por SNMP el tóner, los tambores y las bandejas de papel de
   cualquier impresora de red (Printer MIB) y los dibuja en barras con lo que queda. Avisa cuando algo baja del 10 %,
   una vez por consumible hasta que se repone; la bandeja manual no avisa aunque esté vacía.
+- **Equipos nuevos en la red**. catlan barre solo cada red de **Redes** (de hasta /22) una vez por hora, con calma y
+  solo con ping, y avisa por tus canales cuando responde una IP que no está en el inventario ni en el monitor. Avisa
+  una sola vez por IP: las ves en **Redes → Equipos nuevos**, donde las das de alta en el inventario o las ignoras.
 
 ## 2.2.2
 
