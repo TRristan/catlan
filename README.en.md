@@ -360,6 +360,7 @@ pip install snmpsim pysmi cryptography
 python tests/test_snmpv3.py          # SNMPv3 against snmpsim, all 7 auth/privacy combinations
 python tests/test_topologia.py       # auto-topology (LLDP, CDP, MAC, ARP) against snmpsim
 python tests/carga.py 1000 90        # load: 1,000 Kittys every 15 s for 90 s
+python tests/capturas.py             # regenerates docs/screenshots with a made-up company (Playwright + snmpsim)
 ```
 
 GitHub Actions builds and runs everything on every change (the server on Linux, Kitty on Windows). To publish a
