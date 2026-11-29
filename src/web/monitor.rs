@@ -56,6 +56,7 @@ pub fn routes() -> Vec<Route> {
             })
         }),
         r("GET", "/api/configs/{id}/diff", Perm::Admin, |c| Ok(crate::configs::diff_view(c.id())?.map_or_else(|| err(404, "no existe"), |v| js(200, v)))),
+        r("GET", "/api/flows", Perm::User, |c| Ok(js(200, crate::flows::top(hours(&c.qs)?.min(24 * crate::flows::KEEP_DAYS), 15)?))),
         r("GET", "/api/monitor", Perm::User, |_| Ok(js(200, monitor::monitor_state()?))),
         r("POST", "/api/monitor/test", Perm::User, |_| {
             if monitor::channels().is_empty() {

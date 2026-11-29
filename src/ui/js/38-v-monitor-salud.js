@@ -176,6 +176,27 @@ Object.assign(views, {
           <td class="mono small" style="word-break:break-word">${esc(l.msg)}</td></tr>`).join('')}</tbody></table></div>`
         : empty('ul', 'Sin mensajes', 'Configura tus equipos para que manden syslog por UDP a este catlan (se activa en el servidor). Solo se guarda lo que llega desde la IP de un equipo del inventario.'));
   },
+  // Quién gasta el ancho de banda, por NetFlow, IPFIX o sFlow de los equipos de Hardware
+  async trafico() {
+    crumbs([['Tráfico']]);
+    const fmtB = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`;
+    const paint = async () => {
+      const t = await api('flows?hours=' + flowHours);
+      const tbl = (title, rows, label) => `<section class="card pad"><h3 class="card-t">${title}</h3>${rows.length ? `<table class="data-t"><tbody>${rows.map(r =>
+        `<tr><td>${label(r)}</td><td class="mono">${fmtB(r.bytes)} <span class="dim small">${t.total ? Math.round(100 * r.bytes / t.total) : 0} %</span></td></tr>`).join('')}</tbody></table>` : '<p class="muted small" style="margin:0">Nada en este tiempo.</p>'}</section>`;
+      const who = r => r.name ? `${esc(r.name)} <span class="dim small mono">${esc(r.ip)}</span>` : `<span class="mono">${esc(r.ip)}</span>`;
+      $('#fl-body').innerHTML = !t.on ? empty('pulse', 'Colector apagado', 'Arranca catlan con <span class="mono">CATLAN_FLOW_PORT=2055</span> (o 6343 para sFlow) y manda a ese puerto el NetFlow v5/v9, IPFIX o sFlow de tus routers y switches. Solo se acepta lo que llega desde la IP de un equipo dado de alta en Hardware.')
+        : !t.total ? empty('pulse', 'Sin tráfico todavía', `catlan escucha en UDP ${t.on}. Solo acepta lo que llega desde la IP de un equipo dado de alta en Hardware, y lo suma cada minuto.`)
+        : `<p class="small muted" style="margin:0 0 12px">${fmtB(t.total)} en total · se guardan 7 días</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
+          ${tbl('Quién envía', t.src, who)}${tbl('Quién recibe', t.dst, who)}${tbl('Aplicación', t.apps, r => esc(r.name))}</div>`;
+    };
+    app.innerHTML = head('Tráfico', 'Quién gasta el ancho de banda, según el NetFlow o sFlow de tus equipos', `<div class="seg" id="fl-rng">${[[1, '1 h'], [24, '24 h'], [168, '7 días']].map(([v, l]) =>
+      `<button data-v="${v}" class="${v === flowHours ? 'on' : ''}">${l}</button>`).join('')}</div>`) + '<div id="fl-body"></div>';
+    seg($('#fl-rng'));
+    $('#fl-rng').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; flowHours = +b.dataset.v;
+      $('#fl-rng').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); seg($('#fl-rng')); paint(); };
+    await paint();
+  },
   pcs() { return views.salud(null, true); },
   async salud(id, pc = false) {
     const items = await api('items');

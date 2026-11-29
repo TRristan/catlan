@@ -782,6 +782,7 @@ mod tests {
         ("DELETE", "/api/sources/{id}/hostkey", Perm::User),
         ("GET", "/api/configs/{id}", Perm::Admin),
         ("GET", "/api/configs/{id}/diff", Perm::Admin),
+        ("GET", "/api/flows", Perm::User),
         ("GET", "/api/monitor", Perm::User),
         ("POST", "/api/monitor/test", Perm::User),
         ("GET", "/api/alerts", Perm::Admin),

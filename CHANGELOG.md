@@ -12,6 +12,11 @@ cuando hay que hacer algo a mano al actualizar.
   avisa por tus canales, pero solo de cuántas líneas cambiaron: el texto lleva contraseñas. La clave SSH del equipo se
   fija la primera vez, y si otro equipo se hace pasar por él, no se le manda la contraseña. Ver y descargar las copias
   es solo para administradores.
+- **Tráfico: quién gasta el ancho de banda**, por NetFlow v5 y v9, IPFIX y sFlow v5. Arranca catlan con
+  `CATLAN_FLOW_PORT=2055` (o 6343) y manda ahí el NetFlow o sFlow de tus routers y switches: en **Tráfico** salen los
+  que más envían, los que más reciben y las aplicaciones (HTTPS, DNS, RDP…) de la última hora, el último día o la
+  semana, con el nombre del inventario. Viene apagado, solo acepta lo que llega desde la IP de un equipo de Hardware y
+  guarda 7 días, sumado por minuto.
 
 ## 2.2.2
 

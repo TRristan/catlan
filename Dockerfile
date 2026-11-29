@@ -14,5 +14,6 @@ COPY --from=build /src/target/release/catlan /usr/local/bin/catlan
 ENV CATLAN_DATA=/data CATLAN_PORT=8080
 VOLUME /data
 EXPOSE 8080 514/udp
+# NetFlow/sFlow, si pones CATLAN_FLOW_PORT (apagado por defecto): EXPOSE 2055/udp
 # Docker 20.10+ ya deja a un usuario normal usar ping y puertos bajos (514) dentro del contenedor
 CMD ["sh", "-c", "chown -R catlan:catlan /data && exec su-exec catlan catlan"]

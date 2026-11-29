@@ -18,6 +18,7 @@
 - **Monitor**: comprueba cada pocos segundos lo que elijas y avisa en pantalla, con el sonido de cada dispositivo y por tus canales. Si cae un switch, avisa de él y no de todo lo que cuelga de él.
 - **Hardware**: SNMP v2c y v3 (Synology, QNAP, Cisco, HP, Ubiquiti, MikroTik…) y grabadores Hikvision, con gráficos de hasta 90 días. En switches y routers Cisco, HP y MikroTik, con un usuario SSH, catlan guarda además su **configuración** cada día y te enseña qué cambió.
 - **PCs (Kitty)**: los PCs con Kitty, su control remoto, los que piden entrar y los programas que IT instala en todos.
+- **Tráfico**: quién gasta el ancho de banda, por IP y por aplicación, con el NetFlow, IPFIX o sFlow de tus routers y switches. Se activa en el servidor (`CATLAN_FLOW_PORT`, p. ej. 2055) y solo acepta lo que llega de la IP de un equipo de Hardware.
 - **Monitor → Mantenimientos**: todo lo silenciado o con un mantenimiento programado, en una lista.
 - **Incidencias**: tickets con prioridad, estado, persona o grupo asignado, seguimiento e incidencias hijas. En **Mis tareas**, tu tablero con tus incidencias, tareas y notas.
 - **Actividad**: quién cambió qué y cuándo, con una foto de cada versión.
@@ -39,6 +40,7 @@
 - catlan solo se conecta a:
   - los equipos y direcciones que tú le pidas vigilar o leer (ping, puertos, webs, certificados, DNS, SNMP, Hikvision) y las redes que le pidas descubrir o escanear;
 - catlan escucha syslog en UDP 514 (`CATLAN_SYSLOG_PORT`) y solo guarda lo que llega de IPs del inventario, 30 días.
+- Si lo activas (`CATLAN_FLOW_PORT`), escucha NetFlow/sFlow y guarda 7 días de quién habla con quién y cuánto (IPs, puertos y bytes, sin contenido), solo de los equipos de Hardware.
   - los canales de aviso que configures: tu servidor de correo, la API de Telegram (`api.telegram.org`) si pones un bot, y tu webhook.
 - Kitty solo envía nombre del equipo, sistema, modelo, CPU, memoria, discos, IPs, tiempo encendido, nº de serie y los errores y críticos del Visor de eventos o del journal de Linux (con las rutas de usuario tapadas), más los avisos que escriba el usuario en su ventana, y solo después de que un administrador lo acepte. Nada de usuarios, programas, archivos ni lo que se hace en el equipo.
 - Las contraseñas de los usuarios se guardan con PBKDF2: no se pueden leer. Las de SNMP, correo y Telegram se guardan en la base de datos y nunca salen por la web. La copia de seguridad las incluye, por eso **va cifrada con la contraseña que elijas**: sin ella no se puede abrir.
