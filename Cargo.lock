@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "catlan"
-version = "2.2.2"
+version = "2.3.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -2036,7 +2036,7 @@ dependencies = [
 
 [[package]]
 name = "kitty"
-version = "2.2.2"
+version = "2.3.0"
 dependencies = [
  "jpeg-encoder",
  "rustls",

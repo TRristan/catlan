@@ -3,7 +3,7 @@
 Cada versión, lo que cambia para quien usa catlan. Sigue [SemVer](https://semver.org/lang/es/): el primer número sube
 cuando hay que hacer algo a mano al actualizar.
 
-## Sin publicar
+## 2.3.0
 
 ### Nuevo
 - **Mapa de red en vivo**. Los esquemas muestran el estado del monitor encima: una conexión se pone en rojo (a
