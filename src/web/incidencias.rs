@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// Columnas del tablero personal.
 const TASK_COLS: [&str; 4] = ["notas", "pendiente", "hoy", "hecho"];
-const INC_COLS: [&str; 8] = ["title", "body", "status", "priority", "assignee", "grp", "item", "parent"];
+const INC_COLS: [&str; 9] = ["title", "body", "status", "priority", "assignee", "grp", "item", "parent", "status_page"];
 const DONE: [&str; 2] = ["resuelta", "cerrada"];
 const INC: &str = "SELECT n.*, u.name AS assignee_name, g.name AS grp_name, i.name AS item_name, a.name AS author_name, \
     (SELECT count(*) FROM notes WHERE incident = n.id AND change = 0) AS notes, p.title AS parent_title, \
@@ -172,6 +172,8 @@ impl Ctx {
                     "item" => "quitó el equipo".into(),
                     "title" => "cambió el título".into(),
                     "body" => "editó la descripción".into(),
+                    "status_page" if now.t("status_page") => "la publicó en la página de estado".into(),
+                    "status_page" => "la quitó de la página de estado".into(),
                     "parent" if now.t("parent") => format!("la colgó de la incidencia INC-{}", now["parent"]),
                     _ => "la soltó de su incidencia padre".into(),
                 };

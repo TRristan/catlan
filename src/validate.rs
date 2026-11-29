@@ -237,6 +237,9 @@ pub fn check_incident(d: &Row, rid: Option<i64>) -> Result<()> {
     if d.get("status").is_some_and(|s| !s.as_str().is_some_and(|s| INC_STATUS.contains(&s))) || d.get("priority").is_some_and(|s| !s.as_str().is_some_and(|s| INC_PRIO.contains(&s))) {
         return bad("estado o prioridad no válidos");
     }
+    if d.get("status_page").is_some_and(|v| !v.is_boolean()) {
+        return bad("status_page: true o false");
+    }
     for (k, table, what) in [("assignee", "users", "la persona"), ("grp", "groups", "el grupo"), ("item", "items", "el equipo"), ("parent", "incidents", "la incidencia padre")] {
         if let Some(v) = d.get(k).filter(|v| !v.is_null())
             && (!is_int(v) || q(&format!("SELECT 1 FROM {table} WHERE id=?"), p![v])?.is_empty())

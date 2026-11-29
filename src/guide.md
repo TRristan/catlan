@@ -20,6 +20,7 @@
 - **PCs (Kitty)**: los PCs con Kitty, su control remoto, los que piden entrar y los programas que IT instala en todos.
 - **Monitor → Mantenimientos**: todo lo silenciado o con un mantenimiento programado, en una lista.
 - **Incidencias**: tickets con prioridad, estado, persona o grupo asignado, seguimiento e incidencias hijas. En **Mis tareas**, tu tablero con tus incidencias, tareas y notas.
+- **Página de estado** (`/estado`, sin login): para tus usuarios, verde, ámbar o rojo de los servicios del Monitor que elija un administrador en **Administración**, con el nombre que les dé, y el título de las incidencias abiertas marcadas «Publicar el título en la página de estado». Viene apagada.
 - **Actividad**: quién cambió qué y cuándo, con una foto de cada versión.
 - **Administración** (administradores): avisos, inicio de sesión con el dominio, copia de seguridad y zona de peligro; **Usuarios y grupos**; y **Sistema** (base de datos, copias diarias, estado del monitor).
 - **Mi cuenta**: tema, color y densidad de este navegador, tu contraseña y la verificación en dos pasos.
