@@ -503,6 +503,42 @@ fn natural(s: &str) -> Vec<(u128, String)> {
     out
 }
 
+/// Nombre de cada interfaz: ifIndex -> Gi1/0/1 (ifName o, si no hay, ifDescr). Vacío: el equipo no contesta.
+fn if_names(s: &mut Snmp) -> IndexMap<String, SV> {
+    let names = s.walk(IF.iter().find(|x| x.0 == "name").unwrap().1).unwrap_or_default();
+    if !names.is_empty() {
+        return names;
+    }
+    s.walk(IF.iter().find(|x| x.0 == "descr").unwrap().1).unwrap_or_default()
+}
+
+/// Tabla MAC (Q-BRIDGE con VLAN, o BRIDGE clásica) por puerto, ifIndex -> MACs, y la tabla ARP, MAC -> IP. Lo que falte, vacío.
+fn mac_tables(s: &mut Snmp) -> (IndexMap<String, BTreeSet<String>>, HashMap<String, String>) {
+    let port_if = s.walk(BRIDGE_IF).unwrap_or_default(); // puerto del bridge -> ifIndex
+    let mut fdb = s.walk(FDB_Q).unwrap_or_default();
+    if fdb.is_empty() {
+        fdb = s.walk(FDB_D).unwrap_or_default();
+    }
+    let mut macs: IndexMap<String, BTreeSet<String>> = IndexMap::new();
+    for (k, bp) in &fdb {
+        let parts: Vec<&str> = k.split('.').collect();
+        if parts.len() >= 6 {
+            let mac = parts[parts.len() - 6..].iter().map(|x| format!("{:02x}", x.parse::<u64>().unwrap_or(0))).collect::<Vec<_>>().join(":");
+            let ifi = port_if.get(&bp.text()).unwrap_or(bp).text();
+            macs.entry(ifi).or_default().insert(mac);
+        }
+    }
+    let mut arp = HashMap::new();
+    for (k, v) in s.walk(ARP).unwrap_or_default() {
+        // índice: ifIndex.a.b.c.d -> MAC en binario
+        let p: Vec<&str> = k.split('.').collect();
+        if let (5, Some(mac)) = (p.len(), mac_txt(&v.raw())) {
+            arp.insert(mac, p[1..].join("."));
+        }
+    }
+    (macs, arp)
+}
+
 /// Vecinos del switch, por puerto: [{port, via: lldp|cdp|mac, name, ip, mac, rport, icon}]. Cada tabla que falte, se salta.
 pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
     fn safe(s: &mut Snmp, base: &str) -> IndexMap<String, SV> {
@@ -511,12 +547,7 @@ pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
     fn safe_t(s: &mut Snmp, base: &str) -> IndexMap<String, IndexMap<String, SV>> {
         s.table(base).unwrap_or_default()
     }
-    let if_name = IF.iter().find(|x| x.0 == "name").unwrap().1;
-    let if_descr = IF.iter().find(|x| x.0 == "descr").unwrap().1;
-    let mut names = safe(s, if_name);
-    if names.is_empty() {
-        names = safe(s, if_descr); // ifIndex -> Gi1/0/1
-    }
+    let names = if_names(s);
     let by_name: HashMap<String, String> = names.iter().map(|(k, v)| (v.text(), k.clone())).collect();
     type Found = IndexMap<String, Vec<Map<String, Value>>>;
     let mut found: Found = IndexMap::new();
@@ -575,29 +606,8 @@ pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
                    "icon": caps_icon(&g(&r, "9").raw(), true)}),
         );
     }
-    // Tabla MAC (Q-BRIDGE con VLAN, o BRIDGE clásica): en los puertos sin vecino LLDP/CDP y con pocas MAC, un equipo por MAC
-    let port_if = safe(s, BRIDGE_IF); // puerto del bridge -> ifIndex
-    let mut fdb = safe(s, FDB_Q);
-    if fdb.is_empty() {
-        fdb = safe(s, FDB_D);
-    }
-    let mut macs: IndexMap<String, BTreeSet<String>> = IndexMap::new();
-    for (k, bp) in &fdb {
-        let parts: Vec<&str> = k.split('.').collect();
-        if parts.len() >= 6 {
-            let mac = parts[parts.len() - 6..].iter().map(|x| format!("{:02x}", x.parse::<u64>().unwrap_or(0))).collect::<Vec<_>>().join(":");
-            let ifi = port_if.get(&bp.text()).unwrap_or(bp).text();
-            macs.entry(ifi).or_default().insert(mac);
-        }
-    }
-    let mut arp = HashMap::new();
-    for (k, v) in safe(s, ARP) {
-        // índice: ifIndex.a.b.c.d -> MAC en binario
-        let p: Vec<&str> = k.split('.').collect();
-        if let (5, Some(mac)) = (p.len(), mac_txt(&v.raw())) {
-            arp.insert(mac, p[1..].join("."));
-        }
-    }
+    // Tabla MAC: en los puertos sin vecino LLDP/CDP y con pocas MAC, un equipo por MAC
+    let (macs, arp) = mac_tables(s);
     for (ifi, ms) in &macs {
         if found.contains_key(ifi) || !names.contains_key(ifi) || ms.len() > MAX_MACS {
             continue;
@@ -619,6 +629,91 @@ pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
         }
     }
     out
+}
+
+/// MAC en cualquier formato (aa:bb:…, aa-bb-…, aabb.ccdd.eeff, aabbccddeeff) -> aa:bb:cc:dd:ee:ff.
+pub fn norm_mac(s: &str) -> Option<String> {
+    let h: String = s.trim().chars().filter(|c| !matches!(c, ':' | '-' | '.')).collect();
+    if h.len() != 12 || !h.is_ascii() {
+        return None;
+    }
+    let b: Vec<u8> = (0..12).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16)).collect::<Result<_, _>>().ok()?;
+    mac_txt(&b)
+}
+
+/// El puerto de un switch donde está una MAC: el que tiene menos MACs detrás (en troncales y uplinks salen todas). (ifIndex, nº de MACs)
+fn access_port(macs: &IndexMap<String, BTreeSet<String>>, mac: &str) -> Option<(String, usize)> {
+    macs.iter().filter(|(_, m)| m.contains(mac)).map(|(i, m)| (i.clone(), m.len())).min_by_key(|x| x.1)
+}
+
+/// «¿Dónde está esta MAC o IP?»: en qué switch, puerto y rack, leyendo en el momento la tabla MAC de cada equipo SNMP de Hardware.
+/// Los aciertos van del puerto con menos MACs (el de acceso) al que más. La IP se pasa a MAC con la ARP de los switches o lo que contó Kitty.
+/// shortcut: lee los switches uno tras otro al preguntar; con decenas de switches tarda, y entonces convendría guardar las tablas en cada ronda.
+pub fn locate(what: &str) -> Result<Value> {
+    let what = what.trim();
+    let ip = what.parse::<std::net::IpAddr>().ok().map(|i| i.to_string());
+    let mac = norm_mac(what);
+    if ip.is_none() && mac.is_none() {
+        return bad("escribe una MAC (aa:bb:cc:dd:ee:ff) o una IP");
+    }
+    let srcs = q(&format!("{} WHERE s.kind NOT IN ('kitty', 'hikvision')", crate::monitor::SOURCES), p![])?;
+    if srcs.is_empty() {
+        return bad("no hay switches en Hardware: añade los switches con SNMP para poder buscar en su tabla MAC");
+    }
+    let (mut read, mut unread) = (vec![], vec![]);
+    for src in srcs.iter() {
+        let title = [src.s("label"), src.s("item_name"), src.s("host")].into_iter().find(|s| !s.is_empty()).unwrap_or("").to_string();
+        let Ok(mut s) = snmp_for(src) else {
+            unread.push(title);
+            continue;
+        };
+        let names = if_names(&mut s);
+        if names.is_empty() {
+            unread.push(title); // no contesta: no se pierde tiempo con el resto de tablas
+            continue;
+        }
+        let (macs, arp) = mac_tables(&mut s);
+        read.push((src, title, names, macs, arp));
+    }
+    // las MAC que buscar: la escrita, o las de esa IP según la ARP de los switches o según Kitty
+    let mut want: Vec<String> = mac.into_iter().collect();
+    if let Some(ip) = &ip {
+        want.extend(read.iter().flat_map(|r| r.4.iter()).filter(|(_, i)| *i == ip).map(|(m, _)| m.clone()));
+        for k in q("SELECT info FROM sources WHERE kind = 'kitty' AND info IS NOT NULL", p![])? {
+            let info: Value = serde_json::from_str(k.s("info")).unwrap_or_default();
+            if info["ips"].as_array().is_some_and(|a| a.iter().any(|x| x.as_str() == Some(ip))) {
+                want.extend(info["macs"].as_array().into_iter().flatten().filter_map(|m| m.as_str().and_then(norm_mac)));
+            }
+        }
+        want.sort();
+        want.dedup();
+    }
+    let ip = ip.or_else(|| read.iter().find_map(|r| want.first().and_then(|m| r.4.get(m)).cloned()));
+    let mut hits = vec![];
+    for (src, title, names, macs, _) in &read {
+        let me = src.i("item").filter(|x| *x != 0).or(q("SELECT id FROM items WHERE ip=? AND ip != '' LIMIT 1", p![src.s("host")])?.one().and_then(|r| r.i("id")));
+        let rack = match me {
+            Some(id) => q(
+                "SELECT m.id, m.name, json_extract(d.value, '$.u') AS u FROM maps m, json_each(m.data, '$.devices') d \
+                 WHERE json_extract(m.data, '$.type') = 'rack' AND json_extract(d.value, '$.item') = ? LIMIT 1",
+                p![id],
+            )?
+            .one(),
+            None => None,
+        };
+        for m in &want {
+            if let Some((ifi, n)) = access_port(macs, m) {
+                let port = names.get(&ifi).map(SV::text).unwrap_or(ifi);
+                hits.push(json!({"mac": m, "source": src["id"], "switch": title, "item": me, "port": port, "macs": n, "rack": rack}));
+            }
+        }
+    }
+    hits.sort_by_key(|h| h["macs"].as_u64());
+    let item = match &ip {
+        Some(ip) => q("SELECT id, name FROM items WHERE ip=? LIMIT 1", p![ip])?.one(),
+        None => None,
+    };
+    Ok(json!({"mac": want.first(), "ip": ip, "item": item, "hits": hits, "switches": read.len(), "unread": unread}))
 }
 
 const KIND_ICON: &[(&str, &str)] = &[
@@ -1032,6 +1127,24 @@ pub fn discover(hosts: &[String], community: &str) -> Result<Vec<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn localizar_mac_y_puerto_de_acceso() {
+        for m in ["AA:BB:CC:00:11:22", "aa-bb-cc-00-11-22", "aabb.cc00.1122", "aabbcc001122"] {
+            assert_eq!(norm_mac(m).as_deref(), Some("aa:bb:cc:00:11:22"));
+        }
+        for m in ["", "aa:bb:cc", "zzbbcc001122", "aabbcc0011223", "ñabbcc00112"] {
+            assert_eq!(norm_mac(m), None, "{m}");
+        }
+        let set = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        let mut macs = IndexMap::new();
+        macs.insert("49".to_string(), set(&["aa:bb:cc:00:11:22", "01:00:00:00:00:01", "01:00:00:00:00:02"])); // uplink
+        macs.insert("3".to_string(), set(&["aa:bb:cc:00:11:22"])); // puerto de acceso
+        macs.insert("4".to_string(), set(&["01:00:00:00:00:01"]));
+        assert_eq!(access_port(&macs, "aa:bb:cc:00:11:22"), Some(("3".into(), 1)));
+        assert_eq!(access_port(&macs, "01:00:00:00:00:02"), Some(("49".into(), 3)));
+        assert_eq!(access_port(&macs, "ff:ff:ff:ff:ff:ff"), None);
+    }
 
     struct FakeIf(HashMap<String, IndexMap<String, SV>>);
     impl Walk for FakeIf {

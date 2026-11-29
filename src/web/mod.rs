@@ -776,6 +776,7 @@ mod tests {
         ("DELETE", "/api/sources/{id}", Perm::User),
         ("POST", "/api/sources/{id}/mute", Perm::User),
         ("POST", "/api/sources/{id}/topology", Perm::User),
+        ("GET", "/api/locate", Perm::User),
         ("POST", "/api/sources/test", Perm::User),
         ("GET", "/api/sources/{id}/configs", Perm::User),
         ("POST", "/api/sources/{id}/configs", Perm::User),

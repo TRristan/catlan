@@ -1,5 +1,5 @@
-// ── Spotlight (Alt+C): buscar en todo. W: wiki · U: equipos (Intro copia su UID) · T: incidencias ──
-const SPOT_F = {w: ['Wiki', 'page'], u: ['Equipos', 'item'], t: ['Incidencias', 'incident']};
+// ── Spotlight (Alt+C): buscar en todo. W: wiki · U: equipos (Intro copia su UID) · T: incidencias · L: dónde está una MAC o IP ──
+const SPOT_F = {w: ['Wiki', 'page'], u: ['Equipos', 'item'], t: ['Incidencias', 'incident'], l: ['Dónde está', 'loc']};
 let spotEl = null;
 async function spotlight() {
   if (spotEl) return spotEl.querySelector('input').focus();
@@ -9,7 +9,7 @@ async function spotlight() {
       <div class="spot-in">${ui('search', 18)}<span class="spot-f" hidden></span>
         <input role="combobox" aria-expanded="true" aria-controls="spot-l" aria-autocomplete="list" placeholder="Buscar en todo catlan…" spellcheck="false" autocomplete="off"><kbd>Esc</kbd></div>
       <div class="spot-l" id="spot-l" role="listbox" aria-label="Resultados"><p class="spot-e">Cargando…</p></div>
-      <div class="spot-h"><span><kbd>W:</kbd> wiki</span><span><kbd>U:</kbd> equipos, Intro copia el UID</span><span><kbd>T:</kbd> incidencias</span><span class="dim">↑↓ · Intro</span></div></div>`;
+      <div class="spot-h"><span><kbd>W:</kbd> wiki</span><span><kbd>U:</kbd> equipos, Intro copia el UID</span><span><kbd>T:</kbd> incidencias</span><span><kbd>L:</kbd> dónde está una MAC o IP</span><span class="dim">↑↓ · Intro</span></div></div>`;
   document.body.append(el);
   const inp = el.querySelector('input'), list = el.querySelector('.spot-l'), chip = el.querySelector('.spot-f');
   anim(el, [{opacity: 0}, {opacity: 1}], {duration: 220, easing: 'ease-out'});
@@ -32,8 +32,19 @@ async function spotlight() {
     ...incs.map(x => ({k: 'incident', ic: 'ticket', t: `${incId(x.id)} ${x.title}`, sub: [x.status, x.priority, x.assignee_name, x.item_name].filter(Boolean).join(' · '), more: x.body, go: '#/inc/' + x.id, done: !incOpen(x)})),
     ...maps.map(x => ({k: x.type === 'rack' ? 'rack' : 'map', ic: x.type === 'rack' ? 'rack' : 'nodes', t: x.name, sub: x.type === 'rack' ? 'Rack' : 'Esquema', more: '', go: `#/${x.type === 'rack' ? 'racks' : 'maps'}/${x.id}`})),
     ...(monData?.checks || []).map(x => ({k: 'check', ic: 'signal', t: monName(x), sub: `Monitor · ${x.host}`, more: x.host, go: '#/monitor'}))];
-  const GROUP = {page: 'Wiki', item: 'Equipos', incident: 'Incidencias', map: 'Esquemas', rack: 'Racks', check: 'Monitor', soft: 'Programas instalados'};
-  let res = [], act = 0, mode = '', soft = [], softQ = '', softT;
+  const GROUP = {page: 'Wiki', item: 'Equipos', incident: 'Incidencias', map: 'Esquemas', rack: 'Racks', check: 'Monitor', soft: 'Programas instalados', loc: 'Dónde está'};
+  let res = [], act = 0, mode = '', soft = [], softQ = '', softT, loc = [], locQ = null, qNow = '';
+  // «L: aa:bb:cc…» o «L: 10.0.0.7»: catlan lee la tabla MAC de los switches (tarda), así que solo con Intro
+  const findLoc = async q => {
+    locQ = null; list.innerHTML = '<p class="spot-e">Leyendo la tabla MAC de los switches…</p>';
+    const r = await api('locate?q=' + encodeURIComponent(q)).catch(() => null);
+    if (!r || !spotEl) return paint();
+    if (r.unread.length) toast(`Sin respuesta: ${r.unread.join(', ')}`, 'bad');
+    const who = {k: 'loc', ic: 'pc', t: r.item?.name || r.ip || r.mac || q, sub: [r.ip, r.mac].filter(Boolean).join(' · '), more: '', go: r.item ? '#/inv/' + r.item.id : ''};
+    loc = r.hits.length ? [who, ...r.hits.map((h, i) => ({k: 'loc', ic: i ? 'net' : 'switch', t: `${h.switch} · ${h.port}`, more: '', go: h.rack ? '#/racks/' + h.rack.id : '#/salud/' + h.source,
+      sub: [i === 0 && h.macs <= 4 && 'Puerto de acceso', h.rack && `Rack ${h.rack.name}${h.rack.u ? ' · U' + h.rack.u : ''}`, `${h.macs} ${h.macs === 1 ? 'MAC' : 'MACs'} en el puerto`].filter(Boolean).join(' · ')}))] : [];
+    locQ = q; act = 0; paint();
+  };
   // «¿quién tiene AnyDesk?»: los programas se buscan en catlan (son demasiados para traerlos todos)
   const findSoft = q => {
     clearTimeout(softT);
@@ -48,12 +59,12 @@ async function spotlight() {
   };
   const mark = (t, q) => { const i = q ? t.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + `<mark>${esc(t.slice(i, i + q.length))}</mark>` + esc(t.slice(i + q.length)); };
   const paint = () => {
-    const m = /^\s*([wut])\s*:\s*/i.exec(inp.value), q = inp.value.slice(m ? m[0].length : 0).toLowerCase().trim();
-    mode = m ? m[1].toLowerCase() : '';
+    const m = /^\s*([wutl])\s*:\s*/i.exec(inp.value), q = inp.value.slice(m ? m[0].length : 0).toLowerCase().trim();
+    mode = m ? m[1].toLowerCase() : ''; qNow = q;
     chip.hidden = !mode; chip.textContent = mode ? SPOT_F[mode][0] : '';
     if (!mode) findSoft(q);
-    const pool = mode ? all.filter(x => x.k === SPOT_F[mode][1]) : q && q === softQ ? all.concat(soft) : all;
-    res = q ? pool.map(x => { const t = x.t.toLowerCase(), r = t.startsWith(q) ? 0 : t.includes(q) ? 1 : (x.sub + ' ' + (x.more || '')).toLowerCase().includes(q) ? 2 : -1; return [r, x]; })
+    const pool = mode === 'l' ? (q === locQ ? loc : []) : mode ? all.filter(x => x.k === SPOT_F[mode][1]) : q && q === softQ ? all.concat(soft) : all;
+    res = mode === 'l' ? pool : q ? pool.map(x => { const t = x.t.toLowerCase(), r = t.startsWith(q) ? 0 : t.includes(q) ? 1 : (x.sub + ' ' + (x.more || '')).toLowerCase().includes(q) ? 2 : -1; return [r, x]; })
         .filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0] || a[1].done - b[1].done).map(([, x]) => x).slice(0, 40)
       : pool.filter(x => mode || x.k !== 'check').slice(0, mode ? 40 : 12);
     res.sort((a, b) => Object.keys(GROUP).indexOf(a.k) - Object.keys(GROUP).indexOf(b.k)); // agrupado por tipo
@@ -63,18 +74,20 @@ async function spotlight() {
       + `<div class="spot-o${i === act ? ' on' : ''}${x.done ? ' done' : ''}" role="option" id="so-${i}" data-i="${i}" aria-selected="${i === act}"><span class="spot-ic">${ui(x.ic, 16)}</span>
          <span class="spot-t"><b>${mark(x.t, q)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>
          ${x.uid ? `<button class="spot-uid" data-copy="${i}" title="Copiar el UID para enlazarlo">${ui('copy', 13)}<span class="mono">${esc(x.uid)}</span></button>` : ''}</div>`).join('')
-      : `<p class="spot-e">${q ? `Nada coincide con «${esc(q)}»` : 'Nada por aquí todavía'}</p>`;
+      : `<p class="spot-e">${mode === 'l' ? (!q ? 'Escribe una MAC o una IP' : q === locQ ? `«${esc(q)}» no sale en la tabla MAC de ningún switch` : 'Intro para buscarla en los switches') : q ? `Nada coincide con «${esc(q)}»` : 'Nada por aquí todavía'}</p>`;
     inp.setAttribute('aria-activedescendant', res.length ? 'so-' + act : '');
   };
   const move = d => { if (!res.length) return; act = (act + d + res.length) % res.length; paint(); list.querySelector('.on')?.scrollIntoView({block: 'nearest'}); };
   const pickRes = (i, copyUid = mode === 'u') => {
     const x = res[i]; if (!x) return;
     if (copyUid && x.uid) { copy(x.uid); return close(); }
+    if (!x.go) return;
     close(); location.hash = x.go;
   };
   inp.oninput = () => { act = 0; paint(); };
   inp.onkeydown = e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
+    else if (e.key === 'Enter' && mode === 'l' && qNow && qNow !== locQ) { e.preventDefault(); findLoc(qNow); }
     else if (e.key === 'Enter') { e.preventDefault(); pickRes(act, mode === 'u' ? !e.shiftKey : false); } // en U:, Mayús+Intro abre la ficha
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (e.key === 'Tab') e.preventDefault(); // el foco no sale del buscador

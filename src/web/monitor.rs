@@ -33,6 +33,8 @@ pub fn routes() -> Vec<Route> {
         r("POST", "/api/sources/{id}/mute", Perm::User, Ctx::mute),
         r("POST", "/api/sources/{id}/topology", Perm::User, Ctx::topology),
         r("POST", "/api/sources/test", Perm::User, Ctx::source_test),
+        // «¿dónde está esta MAC o IP?»: switch, puerto y rack, leyendo la tabla MAC de los switches
+        r("GET", "/api/locate", Perm::User, |c| Ok(js(200, health::locate(c.qs.get("q").and_then(|v| v.first()).map_or("", |s| s))?))),
         // copias de la configuración: la lista, todos; el texto y el diff, solo administradores (llevan contraseñas)
         r("GET", "/api/sources/{id}/configs", Perm::User, |c| Ok(js(200, crate::configs::versions(c.id())?))),
         r("POST", "/api/sources/{id}/configs", Perm::User, Ctx::config_now),

@@ -310,6 +310,7 @@ SW.update({f"{LL}.3.1": (S, "Gi1/0/1"), f"{L}.5.0.1.1": (S, bytes.fromhex("00505
            f"1.3.6.1.2.1.4.22.1.2.3.10.0.1.15": (S, bytes.fromhex("aabbcc000003"))})
 for port, macs in ((3, ["aabbcc000003"]), (4, ["aabbcc000041", "aabbcc000042"]), (5, [f"aabbcc0000{i:02x}" for i in range(0x50, 0x56)])):
     SW.update({F + ".1." + ".".join(str(b) for b in bytes.fromhex(m)): (2, port) for m in macs})
+SW[F + ".2.170.187.204.0.0.3"] = (2, 5)  # el PC de Gi1/0/3 también se ve por el enlace (en otra VLAN): para localizarlo manda el puerto de acceso
 
 agent = socketserver.ThreadingUDPServer(("127.0.0.1", 0), FakeAgent)
 threading.Thread(target=agent.serve_forever, daemon=True).start()
@@ -963,6 +964,21 @@ try:
     assert call(f"/api/sources/{sw_src['id']}/topology", "POST")[1]["map"] == tp["map"]  # otra vez: rehace el mismo esquema
     nada = call("/api/sources", "POST", {"host": "127.0.0.1", "port": APORT, "community": "secreta", "kind": "generic"})[1]  # el NAS: sin vecinos
     assert call(f"/api/sources/{nada['id']}/topology", "POST")[0] == 400
+    # Localizar un equipo: MAC (en cualquier formato) o IP -> switch, puerto de acceso primero y rack del switch
+    sw_it = call("/api/items", "POST", {"name": "sw-planta", "kind": "switch"})[1]
+    assert call(f"/api/sources/{sw_src['id']}", "PUT", {"item": sw_it["id"]})[0] == 200
+    rk = call("/api/maps?type=rack&name=Rack%20planta", "POST", b"", ctype="")[1]["id"]
+    assert call(f"/api/maps/{rk}", "PUT", {"data": {"type": "rack", "height": 12, "devices": [{"id": "s", "t": "switch", "u": 10, "h": 1, "item": sw_it["id"]}]}})[0] == 200
+    st, lo = call("/api/locate?q=AABB.CC00.0003")
+    assert st == 200 and lo["mac"] == "aa:bb:cc:00:00:03" and lo["ip"] == "10.0.1.15" and lo["item"]["id"] == pc["id"], (st, lo)
+    assert [(h["switch"], h["port"], h["macs"]) for h in lo["hits"]] == [("sw-planta", "Gi1/0/3", 1)], lo  # no Gi1/0/5, el enlace
+    assert lo["hits"][0]["rack"] == {"id": rk, "name": "Rack planta", "u": 10} and lo["hits"][0]["item"] == sw_it["id"]
+    assert not set(SECRET) & set(json.dumps(lo).split('"')), lo  # ni communities ni contraseñas
+    assert call("/api/locate?q=10.0.1.15")[1]["hits"] == lo["hits"]  # la IP, por la ARP del switch
+    assert call("/api/locate?q=aa:bb:cc:00:00:99")[1]["hits"] == []
+    for bad in ["", "hola", "aa:bb:cc", "10.0.0.256", "aabbcc00000g"]:
+        assert call("/api/locate?q=" + urllib.parse.quote(bad))[0] == 400, bad
+    call(f"/api/maps/{rk}", "DELETE"), call(f"/api/items/{sw_it['id']}", "DELETE")
     for x in (sw_src, nada):
         call(f"/api/sources/{x['id']}", "DELETE")
     # Muchas peticiones a la vez con la misma sesión: ninguna puede salir 401 (q() lee las filas dentro del candado)

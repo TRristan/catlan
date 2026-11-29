@@ -18,6 +18,10 @@ cuando hay que hacer algo a mano al actualizar.
 - **Puertos saturados, sin falsas alarmas**: un puerto de switch avisa cuando pasa del 90 % de su velocidad durante 5
   minutos seguidos (antes bastaba un pico en una lectura), y el aviso dice desde cuándo. El tráfico de cada boca sigue en
   la tarjeta **Interfaces** del equipo, con su gráfico de hasta 90 días y los errores por minuto.
+- **¿Dónde está este equipo?** En el buscador (**Alt+C**), escribe `L:` y una MAC o una IP y pulsa Intro: catlan lee
+  la tabla MAC de los switches de Hardware y dice en qué switch, puerto y rack está. Primero sale el puerto de acceso
+  (el que tiene pocas MAC), no los troncales donde aparecen todas. La IP se pasa a MAC con la tabla ARP de los
+  switches o con lo que cuenta Kitty.
 
 ## 2.2.2
 
