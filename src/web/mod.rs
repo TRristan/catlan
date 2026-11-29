@@ -751,6 +751,8 @@ mod tests {
         ("GET", "/api/subnets/{id}/ips", Perm::User),
         ("GET", "/api/subnets/{id}/scan", Perm::User),
         ("POST", "/api/subnets/{id}/scan", Perm::User),
+        ("GET", "/api/newips", Perm::User),
+        ("POST", "/api/newips/{id}/ignore", Perm::User),
         ("GET", "/api/apps", Perm::User),
         ("POST", "/api/apps", Perm::Admin),
         ("GET", "/api/apps/{id}", Perm::User),

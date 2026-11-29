@@ -38,6 +38,23 @@ pub fn routes() -> Vec<Route> {
         r("GET", "/api/subnets/{id}/ips", Perm::User, Ctx::subnet_ips),
         r("GET", "/api/subnets/{id}/scan", Perm::User, Ctx::subnet_ips), // lo último escaneado, sin escanear
         r("POST", "/api/subnets/{id}/scan", Perm::User, Ctx::subnet_ips),
+        // equipos nuevos que encuentra el barrido automático: los que siguen sin estar en el inventario
+        r("GET", "/api/newips", Perm::User, |_| {
+            Ok(js(
+                200,
+                q(
+                    "SELECT n.id, n.ip, n.first, n.last, n.subnet, s.cidr, s.name AS subnet_name FROM newips n LEFT JOIN subnets s ON s.id = n.subnet                      WHERE n.state = 'nueva' AND n.ip NOT IN (SELECT ip FROM items) ORDER BY n.id DESC LIMIT 500",
+                    p![],
+                )?
+                .rows,
+            ))
+        }),
+        r("POST", "/api/newips/{id}/ignore", Perm::User, |c| {
+            let Some(n) = q("SELECT ip, subnet FROM newips WHERE id=?", p![c.id()])?.one() else { return Ok(err(404, "no existe")) };
+            q("UPDATE newips SET state='ignorada' WHERE id=?", p![c.id()])?;
+            c.log("ignorar IP", "subnet", &n["subnet"], &n["ip"], &json!({"ip": n["ip"]}))?;
+            Ok(no_content())
+        }),
         // solo los administradores eligen qué se instala en los PCs
         r("GET", "/api/apps", Perm::User, Ctx::crud_list),
         r("POST", "/api/apps", Perm::Admin, Ctx::crud_create),

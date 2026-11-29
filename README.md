@@ -73,7 +73,7 @@ van sus discos y qué incidencias tiene abiertas. Con historial de cada cambio.
 | <img src="docs/screenshots/equipo.png" alt="Ficha de un equipo"> | **Ficha de cada equipo** · copiar IP, ping al momento, abrir su web, su estado en el monitor y todo lo que lo menciona: páginas, esquemas, racks e incidencias. |
 | <img src="docs/screenshots/topologia.png" alt="Topología automática"> | **Esquemas y topología automática** · diagramas de red con iconos y, con un clic, catlan lee **LLDP, CDP y la tabla MAC** de un switch y dibuja qué equipo está en qué puerto. |
 | <img src="docs/screenshots/rack.png" alt="Rack"> | **Racks** · armarios montados U a U, con bocas de switch, patch panel y PDU anotables. |
-| | **Redes (IPAM)** · subredes con sus IPs libres y en uso, escaneo y **conflictos**: IP repetida en el inventario o equipo que responde sin estar en él. |
+| | **Redes (IPAM)** · subredes con sus IPs libres y en uso, escaneo y **conflictos**: IP repetida en el inventario o equipo que responde sin estar en él. Barrido automático cada hora: **aviso de equipos nuevos** en la red, una vez por IP. |
 | | **Caducidades** · licencias, dominios, certificados y contratos con aviso 30 días antes y el mismo día, como las garantías. |
 | | **Syslog** · catlan escucha en UDP 514 y lo que envía cada equipo del inventario sale en su ficha (30 días). |
 | <img src="docs/screenshots/monitor.png" alt="Monitor"> | **Monitor** · ping, puertos TCP, webs, certificados SSL y DNS cada pocos segundos. Avisa en pantalla, con el **sonido de cada dispositivo** y por correo, Telegram o webhook. Si cae un switch, avisa de él y no de todo lo que cuelga de él. Informe mensual de disponibilidad. |

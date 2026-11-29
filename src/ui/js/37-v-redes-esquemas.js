@@ -12,9 +12,13 @@ Object.assign(views, {
       try { const r = await (n.id ? api('subnets/' + n.id, 'PUT', d) : api('subnets', 'POST', d)); location.hash = '#/redes/' + r.id; route(false); } catch {}
     };
     if (!id) {
-      const nets = await Promise.all((await api('subnets')).map(n => api(`subnets/${n.id}/ips`)));
+      const [nets, fresh] = await Promise.all([api('subnets').then(l => Promise.all(l.map(n => api(`subnets/${n.id}/ips`)))), api('newips')]);
       crumbs([['Redes']]);
       app.innerHTML = head('Redes', 'Subredes, IPs libres y en uso, y conflictos con el inventario', ro ? '' : `<button class="btn" id="add">${ui('plus', 16)}Nueva red</button>`)
+        + (fresh.length ? `<section class="card pad" style="margin-bottom:16px"><h3 class="card-t">${ui('alert', 15)}Equipos nuevos <span class="count">${fresh.length}</span></h3><table class="tbl"><tbody>${fresh.map(x => `<tr>
+            <td class="mono" style="width:1%;white-space:nowrap">${esc(x.ip)}</td><td class="muted">${esc(x.subnet_name || x.cidr || '')}</td><td class="dim small hide-m">visto ${esc(ago(x.last))}</td>
+            <td style="text-align:right;white-space:nowrap">${ro ? '' : `<button class="btn sm" data-alta="${x.id}">Dar de alta</button> <button class="btn sm ghost" data-ign="${x.id}">Ignorar</button>`}</td></tr>`).join('')}</tbody></table>
+          <p class="muted small">Responden en tus redes sin estar en el inventario. catlan barre cada red de hasta 1024 direcciones (/22) una vez por hora, con calma, y avisa por tus canales de cada IP una sola vez.</p></section>` : '')
         + (nets.length ? `<div class="card tbl-wrap"><table class="tbl utbl"><thead><tr><th>Red</th><th>Nombre</th><th class="hide-m">VLAN</th><th>Uso</th><th>Conflictos</th></tr></thead>
           <tbody class="stagger">${nets.map((n, k) => { const bad = n.ips.filter(x => x.conflict).length, pct = Math.round(100 * n.used / n.size);
             return `<tr data-id="${n.id}" tabindex="0" style="--i:${Math.min(k, 14)}"><td class="mono"><b>${esc(n.cidr)}</b></td><td>${esc(n.name)}</td><td class="muted hide-m">${esc(n.vlan)}</td>
@@ -22,6 +26,9 @@ Object.assign(views, {
               <td>${bad ? `<span class="pill warn"><i></i>${bad}</span>` : '<span class="dim">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>`
           : empty('net', 'Aún no hay redes', 'Añade tus subredes y catlan te dirá qué IPs están libres, cuáles usa el inventario y cuáles responden sin estar en él.', ro ? '' : `<button class="btn" id="add2">${ui('plus', 16)}Nueva red</button>`));
       [$('#add'), $('#add2')].forEach(b => b && (b.onclick = () => subnetDialog()));
+      const ipOf = id => fresh.find(x => x.id == id).ip;
+      app.querySelectorAll('[data-alta]').forEach(b => b.onclick = async () => { try { location.hash = '#/inv/' + (await api('items', 'POST', {name: ipOf(b.dataset.alta), ip: ipOf(b.dataset.alta)})).id; } catch {} });
+      app.querySelectorAll('[data-ign]').forEach(b => b.onclick = async () => { try { await api(`newips/${b.dataset.ign}/ignore`, 'POST'); toast(`${ipOf(b.dataset.ign)} ignorada`); } catch {} route(false); });
       app.querySelectorAll('tr[data-id]').forEach(tr => { tr.onclick = () => location.hash = '#/redes/' + tr.dataset.id; tr.onkeydown = e => e.key === 'Enter' && tr.onclick(); });
       return;
     }

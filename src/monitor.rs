@@ -717,6 +717,14 @@ fn monitor_round(pool: &Pool, n: u64) -> Result<()> {
         rollup()?;
         warranties()?;
         daily_backup()?;
+        // una red del IPAM por vuelta de 10 min y cada una como mucho cada hora: los barridos no se solapan
+        if let Some(net) = q("SELECT * FROM subnets WHERE swept IS NULL OR swept <= datetime('now', '-1 hour') ORDER BY swept", p![])?
+            .into_iter()
+            .find(|r| parse_net(r.s("cidr")).is_ok_and(|n| n.num_addresses() <= 1024))
+        {
+            q("UPDATE subnets SET swept=CURRENT_TIMESTAMP WHERE id=?", p![&net["id"]])?;
+            pool.submit(move || guarded("barrido", || sweep(&net)));
+        }
         for src in crate::configs::due()? {
             q("UPDATE sources SET cfg_last=CURRENT_TIMESTAMP WHERE id=?", p![&src["id"]])?; // marcado antes: no se lanza dos veces
             pool.submit(move || {
@@ -1179,6 +1187,51 @@ pub fn ipam(row: &Row) -> Result<Value> {
     Ok(out.into())
 }
 
+/// Las IPs que responden y nadie conoce: ni el inventario, ni el monitor, ni Hardware, ni avisadas antes.
+pub fn unknown_ips(alive: &[String]) -> Result<Vec<String>> {
+    let known: HashSet<String> =
+        q("SELECT ip AS h FROM items UNION SELECT host FROM checks UNION SELECT host FROM sources UNION SELECT ip FROM newips", p![])?.into_iter().map(|r| r.s("h").trim().to_string()).collect();
+    Ok(alive.iter().filter(|ip| !known.contains(*ip)).cloned().collect())
+}
+
+/// Barrido suave de una red del IPAM (solo ping, 8 a la vez): avisa una sola vez de cada IP nueva que responde.
+fn sweep(net: &Row) -> Result<()> {
+    let Ok(n) = parse_net(net.s("cidr")) else { return Ok(()) };
+    let hosts: Vec<String> = n.hosts().map(|h| Ipv4Addr::from(h).to_string()).collect();
+    let ups = crate::util::par_map(&hosts, 8, |h| ping(h).0);
+    let alive: Vec<String> = hosts.into_iter().zip(ups).filter(|(_, up)| *up).map(|(h, _)| h).collect();
+    let new = unknown_ips(&alive)?;
+    q("UPDATE newips SET last=CURRENT_TIMESTAMP WHERE ip IN (SELECT value FROM json_each(?))", p![json!(alive).to_string()])?;
+    for ip in &new {
+        q("INSERT OR IGNORE INTO newips(ip, subnet) VALUES(?, ?)", p![ip, &net["id"]])?; // recordada: no vuelve a avisar
+    }
+    if !new.is_empty() && !channels().is_empty() {
+        let name = if net.s("name").is_empty() { net.s("cidr") } else { net.s("name") };
+        let mut lines: Vec<String> = new.iter().take(50).map(|ip| format!("- {ip}")).collect();
+        if new.len() > 50 {
+            lines.push(format!("… y {} más", new.len() - 50));
+        }
+        let what = if new.len() == 1 { "1 equipo nuevo".to_string() } else { format!("{} equipos nuevos", new.len()) };
+        notify(
+            &format!("catlan: {what} en {name}"),
+            &format!(
+                "Responden en {} sin estar en el inventario:
+{}
+
+Dalos de alta o ignóralos en Redes.
+
+-- catlan",
+                net.s("cidr"),
+                lines.join(
+                    "
+"
+                )
+            ),
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1255,6 +1308,23 @@ mod tests {
         assert!(warranties_due().unwrap().is_none());
         assert!(t.contains("caduca-hoy: hoy") && t.contains("caduca-en-30: el ") && !t.contains("caduca-en-31"), "{t}");
         assert!(t.contains("midominio.es: el ") && t.contains("(dominio)") && !t.contains("Office"), "{t}");
+    }
+
+    #[test]
+    fn equipos_nuevos_una_sola_vez() {
+        test_init();
+        q("INSERT INTO items(name, ip) VALUES('conocido', '127.0.9.1')", p![]).unwrap();
+        q("INSERT INTO checks(host) VALUES('127.0.9.2')", p![]).unwrap();
+        let net = q("SELECT * FROM subnets WHERE id = ?", p![q("INSERT INTO subnets(cidr) VALUES('127.0.9.0/30')", p![]).unwrap().lastrowid]).unwrap().one().unwrap();
+        let hosts: Vec<String> = parse_net(net.s("cidr")).ok().unwrap().hosts().map(|h| Ipv4Addr::from(h).to_string()).collect();
+        assert_eq!(hosts, ["127.0.9.1", "127.0.9.2"]);
+        assert_eq!(unknown_ips(&[hosts[0].clone(), hosts[1].clone(), "127.0.9.3".into()]).unwrap(), ["127.0.9.3"]);
+        sweep(&net).unwrap(); // en el lazo local responden: las dos son conocidas, ninguna nueva
+        assert!(q("SELECT 1 FROM newips WHERE ip LIKE '127.0.9.%'", p![]).unwrap().is_empty());
+        q("DELETE FROM checks WHERE host='127.0.9.2'", p![]).unwrap();
+        sweep(&net).unwrap();
+        assert_eq!(val("SELECT subnet FROM newips WHERE ip='127.0.9.2'", p![]).unwrap(), net["id"]);
+        assert!(unknown_ips(&["127.0.9.2".into()]).unwrap().is_empty()); // ya avisada
     }
 
     #[test]

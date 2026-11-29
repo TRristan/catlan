@@ -12,6 +12,9 @@ cuando hay que hacer algo a mano al actualizar.
   avisa por tus canales, pero solo de cuántas líneas cambiaron: el texto lleva contraseñas. La clave SSH del equipo se
   fija la primera vez, y si otro equipo se hace pasar por él, no se le manda la contraseña. Ver y descargar las copias
   es solo para administradores.
+- **Equipos nuevos en la red**. catlan barre solo cada red de **Redes** (de hasta /22) una vez por hora, con calma y
+  solo con ping, y avisa por tus canales cuando responde una IP que no está en el inventario ni en el monitor. Avisa
+  una sola vez por IP: las ves en **Redes → Equipos nuevos**, donde las das de alta en el inventario o las ignoras.
 
 ## 2.2.2
 
