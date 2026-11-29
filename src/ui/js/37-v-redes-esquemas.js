@@ -99,11 +99,18 @@ Object.assign(views, {
     };
     const center = () => [vb.x + vb.width / 2, vb.y + vb.height / 2];
     fit();
+    // En vivo: el monitor (equipo caído) y los puertos que ya lee Salud (caído, Mbps) encima de las conexiones
+    let srcs = [];
+    const nodeDown = n => !!n?.item && !!monData?.checks.some(c => c.item === n.item && c.state === 'down');
+    const portOf = (n, port) => srcs.find(s => n.item ? s.item === n.item : n.id === 'sw' && s.id === d.auto?.source)?.info?.ports?.find(p => p.name === port);
     function draw() {
       const q = qv();
       $('#links').innerHTML = d.links.map(([a, b, port], i) => { const A = node(a), B = node(b); if (!A || !B) return '';
         const xy = `x1="${+A.x}" y1="${+A.y}" x2="${+B.x}" y2="${+B.y}"`;
-        return `<g data-link="${i}" class="lkg${selL === i ? ' sel' : ''}"><line class="hit" ${xy}/><line class="lk" ${xy}/>${port ? `<text class="lkt" x="${+A.x + (B.x - A.x) * .78}" y="${+A.y + (B.y - A.y) * .78 - 4}">${esc(port)}</text>` : ''}</g>`; }).join('');
+        const p = port && (portOf(A, port) || portOf(B, port)), down = nodeDown(A) || nodeDown(B) || !!(p?.admin && !p.up), mb = Math.max(p?.rx || 0, p?.tx || 0);
+        const w = mb ? `style="stroke-width:${(2.5 + Math.min(7, Math.log10(1 + mb) * 2)).toFixed(1)}"` : ''; // grosor: 1 Mbps apenas, 1 Gbps ~8
+        const tip = down ? 'Caído' : p?.rx != null ? `↓ ${fmtBw(p.rx)} · ↑ ${fmtBw(p.tx)}` : '';
+        return `<g data-link="${i}" class="lkg${selL === i ? ' sel' : ''}${down ? ' down' : ''}">${tip ? `<title>${esc((port ? port + ': ' : '') + tip)}</title>` : ''}<line class="hit" ${xy}/><line class="lk" ${xy} ${w}/>${port ? `<text class="lkt" x="${+A.x + (B.x - A.x) * .78}" y="${+A.y + (B.y - A.y) * .78 - 4}">${esc(port)}</text>` : ''}</g>`; }).join('');
       // Nodos con clave estable: persisten entre dibujos para que las transiciones fluyan
       const layer = $('#nodes'), seen = new Set();
       d.nodes.forEach((n, k) => {
@@ -113,7 +120,7 @@ Object.assign(views, {
         const it = byId[n.item], rk = n.t === 'rack' && racks[n.rack];
         const name = n.label || (n.t === 'rack' ? rk?.name || 'Rack borrado' : it?.name) || ICONS[n.t]?.[0] || n.t;
         const ip = n.t === 'rack' ? (rk ? `${rk.height || 42}U · ${rk.n || 0} eq.` : '') : it?.ip || '';
-        g.setAttribute('class', `nd${selN === n.id ? ' sel' : ''}${!q || (name + ' ' + ip).toLowerCase().includes(q) ? '' : ' dim'}`);
+        g.setAttribute('class', `nd${selN === n.id ? ' sel' : ''}${nodeDown(n) ? ' down' : ''}${!q || (name + ' ' + ip).toLowerCase().includes(q) ? '' : ' dim'}`);
         g.setAttribute('transform', `translate(${+n.x} ${+n.y})`);
         const key = [n.t, name, ip].join('|');
         if (g.dataset.k !== key) {
@@ -230,5 +237,9 @@ Object.assign(views, {
       ...(d.auto ? [['Volver a leer del switch', () => autoTopo(d.auto.source), {icon: 'redo'}], '-'] : []),
       ['Borrar esquema', async () => { if (!m.has_image) { clearTimeout(timer); if (await delUndo([['map', 'maps/' + m.id]], 'Esquema borrado')) location.hash = '#/maps'; return; } if (await ask('¿Borrar este esquema?', `«${esc($('#mname').value)}» y sus conexiones se borrarán. En Actividad queda una foto de sus iconos y conexiones.` + (m.has_image ? `<br><br><b>La imagen de fondo no se guarda.</b> <a href="/api/maps/${+m.id}/image" download="${esc($('#mname').value)}">Descárgala antes</a> si la necesitas.` : ''))) { clearTimeout(timer); await api('maps/' + m.id, 'DELETE'); toast('Esquema borrado'); location.hash = '#/maps'; } }, {icon: 'trash', danger: true}]]);
     redraw = draw; draw(); panel();
+    const readLive = () => fetch('/api/health').then(r => r.ok ? r.json() : srcs).then(x => { srcs = x; if (cv.isConnected) draw(); }, () => {}); // sin toast: es un refresco de fondo
+    readLive(); monPaint = draw; // el monitor ya se consulta cada 10 s; Salud avisa por su WebSocket al leer
+    const stopLive = live('health', readLive);
+    cleanup = () => { monPaint = null; stopLive(); };
   },
 });
