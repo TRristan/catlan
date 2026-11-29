@@ -6,6 +6,9 @@ cuando hay que hacer algo a mano al actualizar.
 ## Sin publicar
 
 ### Nuevo
+- **Mapa de red en vivo**. Los esquemas muestran el estado del monitor encima: una conexión se pone en rojo (a
+  rayas) si cae el puerto del switch o uno de sus equipos, y engorda con el tráfico del puerto. Al pasar el ratón, los Mbps
+  de entrada y salida. Usa lo que ya leen Monitor y Hardware; se refresca solo.
 - **Copia de la configuración de switches y routers** (Cisco, HP/Aruba y MikroTik). En el equipo de Hardware, pon un
   usuario SSH en **Editar**: catlan guarda su configuración una vez al día y solo crea una versión nueva cuando algo
   cambia. En la tarjeta **Configuración** se ven las versiones, los cambios línea a línea y **Copiar ahora**. Si cambia,

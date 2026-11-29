@@ -26,6 +26,7 @@
 .lk{stroke:var(--line2);stroke-width:2.5;stroke-linecap:round;transition:stroke .25s}
 .lkt{font:500 11px var(--mono, ui-monospace, monospace);fill:var(--tx2);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
 .lkg:hover .lk{stroke:var(--tx3)}.lkg.sel .lk{stroke:var(--acc);stroke-width:3}
+.lkg.down .lk{stroke:var(--bad);stroke-dasharray:7 5}.nd.down .box{stroke:var(--bad);stroke-width:2.5}
 .hit{stroke:transparent;stroke-width:18;cursor:pointer}
 .ghostln{stroke:var(--acc);stroke-width:2;stroke-dasharray:6 6;animation:dash .6s linear infinite;pointer-events:none}
 .dock{position:absolute;left:14px;top:14px;display:flex;flex-direction:column;padding:5px;max-height:calc(100% - 28px);background:color-mix(in oklab,var(--s1) 86%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh2)}
