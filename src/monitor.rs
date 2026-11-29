@@ -1047,9 +1047,7 @@ pub fn save_health(src: &Row, out: &[M], probs: &[String], info: Option<&Map<Str
         subject = format!("catlan: {name}: vuelve la luz, el SAI ya no tira de batería");
     }
     // impresoras: un aviso por consumible que baja (hasta que se recupere), no uno por equipo
-    let key = if state == "warn" && src.s("kind") == "printer" { format!("warn
-{}", probs.join("
-")) } else { akey };
+    let key = if state == "warn" && src.s("kind") == "printer" { format!("warn\n{}", probs.join("\n")) } else { akey };
     alert("sources", src, Some(&key), "ok", &subject, &text)
 }
 

@@ -78,7 +78,6 @@ van sus discos y qué incidencias tiene abiertas. Con historial de cada cambio.
 | | **Syslog** · catlan escucha en UDP 514 y lo que envía cada equipo del inventario sale en su ficha (30 días). |
 | | **Tráfico** · quién gasta el ancho de banda, por IP y por aplicación, con **NetFlow v5/v9, IPFIX y sFlow v5** de tus routers y switches (`CATLAN_FLOW_PORT`, apagado por defecto; 7 días). |
 | <img src="docs/screenshots/monitor.png" alt="Monitor"> | **Monitor** · ping, puertos TCP, webs, certificados SSL y DNS cada pocos segundos. Avisa en pantalla, con el **sonido de cada dispositivo** y por correo, Telegram o webhook. Si cae un switch, avisa de él y no de todo lo que cuelga de él. Informe mensual de disponibilidad. |
-| <img src="docs/screenshots/salud-kittens.png" alt="Hardware"> | **Hardware** y **PCs (Kitty)** · temperaturas, discos, ventiladores, RAID y puertos por **SNMP v2c y v3** (Synology, QNAP, Cisco, HP/Aruba, Ubiquiti, MikroTik…), grabadores Hikvision y **PCs con Kitty**, con gráficos de hasta 90 días. |
 | | **SAI / UPS** · batería, autonomía, carga de salida y si tira de batería, por **SNMP** (UPS-MIB, RFC 1628), con aviso de corte de luz, batería baja y vuelta a la red. |
 | <img src="docs/screenshots/salud-kittens.png" alt="Hardware"> | **Hardware** y **PCs (Kitty)** · temperaturas, discos, ventiladores, RAID y puertos por **SNMP v2c y v3** (Synology, QNAP, Cisco, HP/Aruba, Ubiquiti, MikroTik…), **tóner y papel de impresoras**, grabadores Hikvision y **PCs con Kitty**, con gráficos de hasta 90 días. |
 | | **Copia de configuraciones** · la `running-config` de los switches y routers (Cisco, HP/Aruba, MikroTik) por **SSH**, una vez al día, con los cambios entre versiones y aviso si cambia. |
@@ -371,8 +370,7 @@ pasa todo en cada cambio (el servidor en Linux, Kitty en Windows).
   número de la versión.
 - La ventana de Kitty es **solo para Windows**; en Linux, Kitty envía el estado del equipo sin ventana.
 - La imagen de Docker no incluye `kitty.exe`: cópialo a `/data` para repartirlo.
-- Perfiles SNMP de Cisco, HP/Aruba, Ubiquiti, MikroTik, SAI (UPS-MIB) y Hikvision **sin probar todavía con hardware real**;
-- Perfiles SNMP de Cisco, HP/Aruba, Ubiquiti, MikroTik, impresoras y Hikvision **sin probar todavía con hardware real**;
+- Perfiles SNMP de Cisco, HP/Aruba, Ubiquiti, MikroTik, SAI (UPS-MIB), impresoras y Hikvision **sin probar todavía con hardware real**;
   la auto-topología está probada con agentes simulados (snmpsim), no con un switch físico. La copia de configuraciones
   por SSH está probada contra un servidor SSH simulado, no con un Cisco, HP o MikroTik reales. NetFlow, IPFIX y sFlow
   están probados con paquetes hechos a mano, no con un exportador real; de v9/IPFIX no se lee el muestreo.
