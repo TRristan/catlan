@@ -12,6 +12,9 @@
 ![Ejecutable](https://img.shields.io/badge/servidor-un%20solo%20ejecutable-success)
 ![Datos](https://img.shields.io/badge/datos-solo%20en%20tu%20servidor-1f9d6a)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-blue)
+[![Se buscan testers](https://img.shields.io/badge/se%20buscan-testers%20con%20hardware%20real-ff69b4)](#pruébalo-en-tu-hardware)
+
+**Español** · [English](README.en.md)
 
 <img src="docs/screenshots/dashboard.png" alt="Dashboard de catlan" width="100%">
 
@@ -26,6 +29,11 @@
 > [!WARNING]
 > **Antes de actualizar, haz una copia de `data/`** ([cómo se actualiza](#actualizar-catlan)). Al pasar a la 2.0 hay que
 > reinstalar Kitty en los PCs: mira el [CHANGELOG](CHANGELOG.md).
+
+> [!TIP]
+> **¿Tienes un switch, un NAS, un SAI o un AD a mano?** catlan está probado casi todo con simuladores y necesita
+> gente que lo pruebe con hardware de verdad. [Cuéntanos cómo va](#pruébalo-en-tu-hardware): quien encuentre un fallo
+> entra en el [muro de la fama](HALL_OF_FAME.md). 🏆
 
 ## Novedades
 
@@ -363,6 +371,21 @@ python tests/carga.py 1000 90         # carga: 1.000 Kitty enviando cada 15 s du
 
 Los tests de Python prueban el ejecutable desde fuera, por su API, igual que lo usa la web. GitHub Actions compila y
 pasa todo en cada cambio (el servidor en Linux, Kitty en Windows).
+
+## Pruébalo en tu hardware
+
+No tengo un armario lleno de Cisco, MikroTik, SAIs e impresoras, y tú a lo mejor sí. Lo que más ayuda ahora mismo:
+
+1. Arranca catlan (un ejecutable o `docker compose up -d`; nada sale de tu red) y apúntalo a lo que tengas:
+   **Hardware → Añadir equipo** con la IP y la comunidad SNMP, **Dibujar topología** en un switch, la copia de
+   configuraciones por SSH, NetFlow o sFlow de tu router, tu AD por LDAPS o Kitty en un PC.
+2. Abre un [informe de prueba en hardware](https://github.com/TRristan/catlan/issues/new?template=prueba-hardware.yml):
+   un formulario corto con el modelo, el firmware y qué pasó. **Un «funciona» también sirve**: así sé qué está probado.
+3. Si encuentras un fallo, sales en el [muro de la fama](HALL_OF_FAME.md) con tu nombre, tu equipo y lo que encontraste.
+
+Lo más buscado, porque solo está probado con simuladores: switches **Cisco, HP/Aruba, Ubiquiti y MikroTik** (SNMP,
+LLDP/CDP y SSH), **SAIs** con tarjeta de red, **impresoras** de red, grabadores **Hikvision**, exportadores **NetFlow,
+IPFIX y sFlow**, y **Active Directory** o **Entra ID** reales. Un fallo de seguridad, en privado: [SECURITY.md](SECURITY.md).
 
 ## Estado y límites conocidos
 

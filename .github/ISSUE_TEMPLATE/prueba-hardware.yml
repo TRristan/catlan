@@ -1,0 +1,85 @@
+name: "🐱 Lo he probado en hardware real / I tested it on real hardware"
+description: "Cuéntanos cómo va catlan con tu switch, NAS, SAI, impresora, AD… Funcione o no. / Tell us how catlan works with your gear, whether it works or not."
+title: "[Hardware] <fabricante y modelo / vendor and model>"
+labels: ["hardware-real"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **¡Gracias por probarlo!** Casi todo lo de SNMP, SSH, NetFlow y dominio está probado solo con simuladores. Tu informe, **funcione o falle**, vale oro.
+        Si encuentras un fallo, entras en el [muro de la fama](https://github.com/TRristan/catlan/blob/main/HALL_OF_FAME.md). 🏆
+
+        **Thanks for testing!** Most of the SNMP, SSH, NetFlow and directory code has only been tested against simulators. Your report, **works or fails**, is gold.
+        Find a bug and you go on the [hall of fame](https://github.com/TRristan/catlan/blob/main/HALL_OF_FAME.md). 🏆
+
+        ⚠️ **¿Fallo de seguridad? / Security bug?** No lo pongas aquí: usa **Security → Report a vulnerability** ([SECURITY.md](https://github.com/TRristan/catlan/blob/main/SECURITY.md)).
+  - type: dropdown
+    id: area
+    attributes:
+      label: "¿Qué has probado? / What did you test?"
+      multiple: true
+      options:
+        - "Hardware por SNMP (NAS, switch, servidor) / SNMP health"
+        - "SAI / UPS (UPS-MIB)"
+        - "Impresora (tóner y papel) / Printer"
+        - "Grabador Hikvision / Hikvision NVR"
+        - "Topología automática (LLDP, CDP, MAC) / Auto-topology"
+        - "Copia de configuraciones por SSH / Config backup over SSH"
+        - "NetFlow / IPFIX / sFlow"
+        - "Active Directory / LDAPS"
+        - "OIDC (Entra ID, Google, Keycloak…)"
+        - "Kitty en Windows (ventana, remoto, winget…) / Kitty on Windows"
+        - "Kitty en Linux / Kitty on Linux"
+        - "Otra cosa / Something else"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: "Equipo: fabricante, modelo y firmware / Device: vendor, model and firmware"
+      placeholder: "Cisco Catalyst 2960-X, IOS 15.2(7)E8 · Synology DS920+, DSM 7.2 · Windows 11 23H2"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Versión de catlan / catlan version"
+      description: "Administración → Sistema"
+      placeholder: "2.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: "Resultado / Result"
+      options:
+        - "✅ Funciona / Works"
+        - "🟡 Funciona a medias / Partly works"
+        - "❌ No funciona / Doesn't work"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: "¿Qué has hecho y qué ha pasado? / What did you do and what happened?"
+      description: "Qué esperabas ver y qué viste. Las capturas ayudan mucho. / What you expected and what you saw. Screenshots help a lot."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Salida o registros (opcional) / Output or logs (optional)"
+      description: "Lo que escribe catlan en la consola, o un `snmpwalk` del equipo si es SNMP. / catlan's console output, or an `snmpwalk` of the device for SNMP."
+      render: text
+  - type: input
+    id: credit
+    attributes:
+      label: "¿Cómo te ponemos en el muro de la fama? (opcional) / How should we credit you? (optional)"
+      placeholder: "Tu @usuario de GitHub, un nombre o «anónimo» / Your GitHub @handle, a name or \"anonymous\""
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: "Antes de enviar / Before sending"
+      options:
+        - label: "He quitado contraseñas, comunidades SNMP, IPs públicas y nombres que no quiera publicar. / I removed passwords, SNMP communities, public IPs and names I don't want public."
+          required: true
