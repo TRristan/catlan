@@ -1219,7 +1219,8 @@ try:
     call(f"/api/maps/{rk2['id']}", "DELETE")
     call(f"/api/log/{call(f'/api/log?kind=rack&ref={rk2['id']}')[1][0]['id']}/undo", "POST")
     assert call(f"/api/maps/{rk2['id']}")[1]["data"]["devices"][0]["item"] == eq["id"]
-    assert call(f"/api/log/{call('/api/log')[1][-1]['id']}/undo", "POST")[0] == 400  # no es un borrado
+    otra = next(e for e in call("/api/log")[1] if e["action"] != "borrar")  # la más antigua de las 300 puede ser un borrado
+    assert call(f"/api/log/{otra['id']}/undo", "POST")[0] == 400  # no es un borrado
     # Mantenimiento programado: de un equipo o de todo un rack; mientras no empieza, avisa como siempre
     ck = call("/api/checks", "POST", {"host": "10.9.9.9", "every": 3600})[1]
     iso = lambda m: (datetime.now(timezone.utc) + timedelta(minutes=m)).isoformat()
