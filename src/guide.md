@@ -26,6 +26,8 @@
 
 ## Trucos
 - **Alt+C** o **/** abre el buscador: busca en todo. Empieza por `W:` para la wiki, `U:` para equipos y `T:` para incidencias.
+  Con `L:` y una MAC o una IP, e Intro, dice en qué switch, puerto y rack está ese equipo (lo lee de la tabla MAC de
+  los switches de Hardware; primero, el puerto de acceso).
 - **Silenciar** un dispositivo, o **Mantenimiento** para todos, evita avisos mientras trabajas.
 - Si dos personas editan lo mismo, catlan avisa en vez de pisar los cambios del otro.
 - ¿Contraseña olvidada? Un administrador te pone una nueva en Administración → Usuarios y grupos. Si eres el único administrador, en el servidor: `catlan restablecer tu-usuario`.

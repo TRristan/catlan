@@ -12,6 +12,10 @@ cuando hay que hacer algo a mano al actualizar.
   avisa por tus canales, pero solo de cuántas líneas cambiaron: el texto lleva contraseñas. La clave SSH del equipo se
   fija la primera vez, y si otro equipo se hace pasar por él, no se le manda la contraseña. Ver y descargar las copias
   es solo para administradores.
+- **¿Dónde está este equipo?** En el buscador (**Alt+C**), escribe `L:` y una MAC o una IP y pulsa Intro: catlan lee
+  la tabla MAC de los switches de Hardware y dice en qué switch, puerto y rack está. Primero sale el puerto de acceso
+  (el que tiene pocas MAC), no los troncales donde aparecen todas. La IP se pasa a MAC con la tabla ARP de los
+  switches o con lo que cuenta Kitty.
 
 ## 2.2.2
 
