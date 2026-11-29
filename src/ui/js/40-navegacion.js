@@ -111,7 +111,7 @@ addEventListener('scroll', () => $('#top').classList.toggle('scrolled', scrollY 
 const TOUR = [
   [null, '¡Bienvenido a catlan!', 'En un minuto te enseño dónde está cada cosa. Puedes saltarlo y volver a verlo cuando quieras desde Mi cuenta.'],
   ['[data-v="dash"]', 'Dashboard', 'Tu tablero: elige las tarjetas en «Personalizar», arrástralas y agrándalas. Es lo primero que ve todo el equipo.'],
-  ['[data-g="vig"]', 'Vigilancia', 'Monitor (ping, puertos, webs, certificados y DNS, con su disponibilidad y los mantenimientos), Hardware por SNMP, el syslog de tus equipos y las caducidades de licencias, dominios y garantías.'],
+  ['[data-g="vig"]', 'Vigilancia', 'Monitor (ping, puertos, webs, certificados y DNS, con su disponibilidad y los mantenimientos), Hardware por SNMP, el syslog de tus equipos, quién gasta el ancho de banda (NetFlow y sFlow) y las caducidades de licencias, dominios y garantías.'],
   ['[data-g="srv"]', 'Servicio', 'Incidencias con prioridad, estado y persona o grupo asignado; Mis tareas, un tablero con tus incidencias, tareas y notas; y los PCs con Kitty, con su control remoto.'],
   ['[data-g="inf"]', 'Infraestructura', 'El inventario (y «Descubrir red»), las redes con sus IPs, los racks U a U y los esquemas de red, que se pueden dibujar solos leyendo un switch.'],
   ['[data-g="con"]', 'Conocimiento', 'La wiki: enlaza un equipo con [[#id]], una incidencia con [[INC-n]] y otra página con [[Nombre]]. La guía de catlan y la actividad: quién cambió qué y cuándo.'],

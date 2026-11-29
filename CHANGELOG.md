@@ -37,6 +37,11 @@ cuando hay que hacer algo a mano al actualizar.
   elijas, con el nombre público que les pongas, y el título de las incidencias abiertas que publiques (casilla nueva en
   la incidencia). Viene apagada: se enciende en **Administración → Página de estado**. No enseña hosts, IPs, nombres
   internos ni el detalle de los fallos.
+- **Tráfico: quién gasta el ancho de banda**, por NetFlow v5 y v9, IPFIX y sFlow v5. Arranca catlan con
+  `CATLAN_FLOW_PORT=2055` (o 6343) y manda ahí el NetFlow o sFlow de tus routers y switches: en **Tráfico** salen los
+  que más envían, los que más reciben y las aplicaciones (HTTPS, DNS, RDP…) de la última hora, el último día o la
+  semana, con el nombre del inventario. Viene apagado, solo acepta lo que llega desde la IP de un equipo de Hardware y
+  guarda 7 días, sumado por minuto.
 
 ## 2.2.2
 

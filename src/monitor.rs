@@ -741,6 +741,7 @@ fn monitor_round(pool: &Pool, n: u64) -> Result<()> {
         q("DELETE FROM pings WHERE ts < datetime('now', ?)", p![format!("-{} days", d("raw"))])?;
         q("DELETE FROM metrics WHERE ts < datetime('now', ?)", p![format!("-{} days", d("raw"))])?;
         q("DELETE FROM syslog WHERE ts < datetime('now', ?)", p![format!("-{} days", d("syslog"))])?;
+        q("DELETE FROM flows WHERE ts < datetime('now', ?)", p![format!("-{} days", crate::flows::KEEP_DAYS)])?;
         q("DELETE FROM pings_h WHERE hour < datetime('now', ?)", p![format!("-{} days", d("hours"))])?;
         q("DELETE FROM metrics_h WHERE hour < datetime('now', ?)", p![format!("-{} days", d("hours"))])?;
         lock(writer()).execute_batch("PRAGMA optimize")?; // tras borrar mucho, que SQLite revise sus estadísticas

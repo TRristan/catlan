@@ -43,6 +43,7 @@ const WIPE: &[&str] = &[
     "files",
     "scripts",
     "runs",
+    "flows",
 ];
 
 pub fn routes() -> Vec<Route> {

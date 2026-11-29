@@ -46,6 +46,8 @@ pub static PROXIES: LazyLock<Vec<std::net::IpAddr>> = LazyLock::new(|| {
 });
 /// 0 = sin receptor de syslog
 pub static SYSLOG_PORT: LazyLock<u16> = LazyLock::new(|| env_num("CATLAN_SYSLOG_PORT", 514));
+/// Colector de NetFlow/IPFIX/sFlow (típico 2055 o 6343); 0 = apagado, que es lo que viene
+pub static FLOW_PORT: LazyLock<u16> = LazyLock::new(|| env_num("CATLAN_FLOW_PORT", 0));
 /// Contraseña del usuario admin inicial; vacía = «admin», a cambiar al entrar.
 pub static PASSWORD: LazyLock<String> = LazyLock::new(|| env("CATLAN_PASSWORD"));
 

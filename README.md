@@ -76,6 +76,7 @@ van sus discos y qué incidencias tiene abiertas. Con historial de cada cambio.
 | | **Redes (IPAM)** · subredes con sus IPs libres y en uso, escaneo y **conflictos**: IP repetida en el inventario o equipo que responde sin estar en él. Barrido automático cada hora: **aviso de equipos nuevos** en la red, una vez por IP. |
 | | **Caducidades** · licencias, dominios, certificados y contratos con aviso 30 días antes y el mismo día, como las garantías. |
 | | **Syslog** · catlan escucha en UDP 514 y lo que envía cada equipo del inventario sale en su ficha (30 días). |
+| | **Tráfico** · quién gasta el ancho de banda, por IP y por aplicación, con **NetFlow v5/v9, IPFIX y sFlow v5** de tus routers y switches (`CATLAN_FLOW_PORT`, apagado por defecto; 7 días). |
 | <img src="docs/screenshots/monitor.png" alt="Monitor"> | **Monitor** · ping, puertos TCP, webs, certificados SSL y DNS cada pocos segundos. Avisa en pantalla, con el **sonido de cada dispositivo** y por correo, Telegram o webhook. Si cae un switch, avisa de él y no de todo lo que cuelga de él. Informe mensual de disponibilidad. |
 | <img src="docs/screenshots/salud-kittens.png" alt="Hardware"> | **Hardware** y **PCs (Kitty)** · temperaturas, discos, ventiladores, RAID y puertos por **SNMP v2c y v3** (Synology, QNAP, Cisco, HP/Aruba, Ubiquiti, MikroTik…), grabadores Hikvision y **PCs con Kitty**, con gráficos de hasta 90 días. |
 | | **SAI / UPS** · batería, autonomía, carga de salida y si tira de batería, por **SNMP** (UPS-MIB, RFC 1628), con aviso de corte de luz, batería baja y vuelta a la red. |
@@ -295,6 +296,7 @@ Todo se configura desde la web. Opcionalmente, con variables de entorno:
 | `CATLAN_DATA` | `data/` junto al ejecutable | Carpeta de la base de datos |
 | `CATLAN_PASSWORD` | (vacío) | Contraseña inicial de `admin`. Vacía: `admin`, a cambiar al entrar |
 | `CATLAN_SYSLOG_PORT` | `514` | Puerto UDP del receptor de syslog (`0`: sin syslog; en Linux, 514 necesita root o `CAP_NET_BIND_SERVICE`) |
+| `CATLAN_FLOW_PORT` | `0` | Puerto UDP del colector de NetFlow, IPFIX y sFlow (lo típico: `2055` o `6343`; `0`: apagado). Solo acepta lo que llega de la IP de un equipo de Hardware |
 | `CATLAN_CERT` · `CATLAN_KEY` | (vacío) | Certificado y clave propios (PEM). Vacío: autofirmado en `data/tls.pem` |
 | `CATLAN_PROXIES` | `127.0.0.1,::1` | Proxies de confianza: solo de ellos se cree `X-Forwarded-For` y `X-Forwarded-Proto` |
 | `CATLAN_SMTP_HOST` · `_PORT` · `_USER` · `_PASS` | (vacío) · `587` | Correo de avisos (465 = SSL directo). Lo de **Administración → General** manda sobre esto |
@@ -332,6 +334,7 @@ src/          el servidor (Rust)
   monitor.rs    comprobaciones, avisos, resúmenes, SLA, syslog e IPAM
   snmp.rs       SNMP v2c y v3 (BER a mano, firma y cifrado USM)
   health.rs     perfiles por fabricante, interfaces, topología y Kitty
+  flows.rs      colector de NetFlow v5/v9, IPFIX y sFlow v5 (a mano), sumado por minuto
   configs.rs    copia diaria de la configuración de switches y routers por SSH, con versiones y diff
   crypto.rs     contraseñas, copias cifradas y TOTP
   ui/           la web (HTML, CSS y JS sin dependencias): index.html, css/ y js/; build.rs la une
@@ -371,7 +374,8 @@ pasa todo en cada cambio (el servidor en Linux, Kitty en Windows).
 - Perfiles SNMP de Cisco, HP/Aruba, Ubiquiti, MikroTik, SAI (UPS-MIB) y Hikvision **sin probar todavía con hardware real**;
 - Perfiles SNMP de Cisco, HP/Aruba, Ubiquiti, MikroTik, impresoras y Hikvision **sin probar todavía con hardware real**;
   la auto-topología está probada con agentes simulados (snmpsim), no con un switch físico. La copia de configuraciones
-  por SSH está probada contra un servidor SSH simulado, no con un Cisco, HP o MikroTik reales.
+  por SSH está probada contra un servidor SSH simulado, no con un Cisco, HP o MikroTik reales. NetFlow, IPFIX y sFlow
+  están probados con paquetes hechos a mano, no con un exportador real; de v9/IPFIX no se lee el muestreo.
 - El control remoto ve y maneja **solo la pantalla principal** del PC.
 - Un usuario puede terminar `kitty.exe` desde el Administrador de tareas. El envío del estado no se corta (lo hace
   el servicio de SYSTEM) y Kitty vuelve a abrirse en el siguiente inicio de sesión.
