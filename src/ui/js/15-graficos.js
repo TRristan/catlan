@@ -1,7 +1,7 @@
 // ── Salud de equipos: gráficos SVG hechos a mano ───────
 const V3_AUTH = {sha: 'SHA-1', sha256: 'SHA-256', sha384: 'SHA-384', sha512: 'SHA-512', sha224: 'SHA-224', md5: 'MD5', none: 'Sin autenticación'};
 const CFG_KINDS = ['cisco', 'hp', 'mikrotik']; // los que guardan copia de su configuración por SSH
-const PROFILES = {generic: 'SNMP genérico', synology: 'Synology', qnap: 'QNAP', cisco: 'Cisco', hp: 'HP / Aruba', ubiquiti: 'Ubiquiti', mikrotik: 'MikroTik', hikvision: 'Grabador Hikvision'};
+const PROFILES = {generic: 'SNMP genérico', synology: 'Synology', qnap: 'QNAP', cisco: 'Cisco', hp: 'HP / Aruba', ubiquiti: 'Ubiquiti', mikrotik: 'MikroTik', sai: 'SAI (UPS-MIB)', hikvision: 'Grabador Hikvision'};
 const srcName = h => h.label || h.item_name || h.host;
 const everyTxt = s => s < 60 ? `${s} s` : s < 3600 ? `${s / 60} min` : `${s / 3600} h`;
 const SRC_KIND = {...PROFILES, kitty: 'Kitty'}, osShort = d => (d || 'Kitty').split(' · ')[0].replace(/^Microsoft /, '').replace(/ \d+(\.\d+)+$/, ''), gb = n => n ? `${+(n / 2 ** 30).toFixed(n < 10 * 2 ** 30 ? 1 : 0)} GB` : '—';
@@ -18,6 +18,14 @@ const fmtBw = v => v >= 1000 ? `${+(v / 1000).toFixed(2)} Gbps` : v >= 1 ? `${+v
 const fmtT = (ms, long) => new Date(ms).toLocaleString('es', long ? {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'} : {hour: '2-digit', minute: '2-digit'});
 const niceStep = r => { const e = 10 ** Math.floor(Math.log10(r || 1)), f = r / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; };
 const kpi = (label, value, sub = '', crit = false) => `<div class="kpi${crit ? ' crit' : ''}"><span>${label}</span><b>${crit ? ui('alert', 18) : ''}${value}</b><small>${esc(sub)}</small></div>`;
+// SAI: de dónde sale la corriente, batería con su autonomía y la fase más cargada (los textos de aviso, de src/health.rs)
+const upsKpis = h => {
+  const l = k => h.latest.filter(m => m.key.startsWith(k)), b = l('bat')[0], a = l('autonomia')[0], c = l('carga:').sort((x, y) => y.value - x.value)[0];
+  const onBat = h.problems.includes('En batería: se ha ido la luz');
+  return kpi('Alimentación', onBat ? 'Batería' : h.state ? 'Red' : '—', onBat ? 'se ha ido la luz' : '', onBat)
+    + kpi('Batería', b ? fmtV(b.value, '%') : '—', a ? `${fmtV(a.value, 'min')} de autonomía` : '', h.problems.some(p => p.startsWith('Batería baja')))
+    + kpi('Carga de salida', c ? fmtV(c.value, '%') : '—', c?.label);
+};
 // Línea temporal: una sola escala, crosshair con tooltip de todas las series, legend con ≥2 series, teclado ←/→
 function lineChart(box, series, o = {}) {
   if (!series.some(s => s.points.length)) return void (box.innerHTML = `<p class="muted small chart-empty">${o.empty || 'Aún no hay lecturas en este rango.'}</p>`);

@@ -1026,12 +1026,16 @@ pub fn save_health(src: &Row, out: &[M], probs: &[String], info: Option<&Map<Str
     let name = [src.s("label"), src.s("item_name"), src.s("host")].into_iter().find(|s| !s.is_empty()).unwrap_or("");
     let host = src.s("host");
     let list: Vec<String> = if probs.is_empty() { err.map(String::from).into_iter().collect() } else { probs.to_vec() };
-    let (subject, text) = if state == "ok" {
+    let akey = crate::health::alert_state(state, probs);
+    let (mut subject, text) = if state == "ok" {
         (format!("catlan: {name} vuelve a estar bien"), format!("{name} ({host}) ya no tiene avisos."))
     } else {
         (format!("catlan: {name}: {}", list.first().cloned().unwrap_or_default()), format!("{name} ({host}):\n\n{}", list.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")))
     };
-    alert("sources", src, Some(state), "ok", &subject, &text)
+    if src.s("alerted").starts_with("warn:bateria") && !akey.starts_with("warn:bateria") && err.is_none() {
+        subject = format!("catlan: {name}: vuelve la luz, el SAI ya no tira de batería");
+    }
+    alert("sources", src, Some(&akey), "ok", &subject, &text)
 }
 
 fn gather(src: &Row) -> Result<()> {

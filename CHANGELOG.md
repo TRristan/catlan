@@ -12,6 +12,10 @@ cuando hay que hacer algo a mano al actualizar.
   avisa por tus canales, pero solo de cuántas líneas cambiaron: el texto lleva contraseñas. La clave SSH del equipo se
   fija la primera vez, y si otro equipo se hace pasar por él, no se le manda la contraseña. Ver y descargar las copias
   es solo para administradores.
+- **SAI / UPS por SNMP** (UPS-MIB estándar, RFC 1628). En Hardware, **Añadir equipo** con el tipo «SAI (UPS-MIB)»:
+  se ven la batería con su autonomía, la carga de salida y si tira de red o de batería. Avisa por tus canales cuando se
+  va la luz, cuando la batería está baja y cuando vuelve la luz (respeta el silencio y el mantenimiento programado).
+  Los SAI que solo hablan NUT, no por ahora.
 
 ## 2.2.2
 
