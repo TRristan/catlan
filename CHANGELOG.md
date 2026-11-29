@@ -12,6 +12,9 @@ cuando hay que hacer algo a mano al actualizar.
   avisa por tus canales, pero solo de cuántas líneas cambiaron: el texto lleva contraseñas. La clave SSH del equipo se
   fija la primera vez, y si otro equipo se hace pasar por él, no se le manda la contraseña. Ver y descargar las copias
   es solo para administradores.
+- **Impresoras en Hardware**: el tipo **Impresora** lee por SNMP el tóner, los tambores y las bandejas de papel de
+  cualquier impresora de red (Printer MIB) y los dibuja en barras con lo que queda. Avisa cuando algo baja del 10 %,
+  una vez por consumible hasta que se repone; la bandeja manual no avisa aunque esté vacía.
 
 ## 2.2.2
 

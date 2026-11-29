@@ -265,6 +265,11 @@ MIB = {
     "1.3.6.1.4.1.6574.2.1.1.2.1": (S, "Disk 2"), "1.3.6.1.4.1.6574.2.1.1.5.1": (2, 1), "1.3.6.1.4.1.6574.2.1.1.6.1": (2, 71),
     "1.3.6.1.4.1.6574.3.1.1.2.0": (S, "Volume 1"), "1.3.6.1.4.1.6574.3.1.1.3.0": (2, 11),
 }
+# y en la misma IP, una impresora (Printer MIB): tóner negro al 7,5 %, cian «queda algo» (-3), bandeja manual vacía (no avisa)
+P, PI = "1.3.6.1.2.1.43.11.1.1", "1.3.6.1.2.1.43.8.2.1"
+MIB.update({f"{P}.6.1.1": (S, "Black Toner"), f"{P}.8.1.1": (2, 2000), f"{P}.9.1.1": (2, 150), f"{P}.6.1.2": (S, "Cyan Toner"), f"{P}.8.1.2": (2, 100), f"{P}.9.1.2": (2, -3),
+            f"{PI}.2.1.1": (2, 4), f"{PI}.9.1.1": (2, 500), f"{PI}.10.1.1": (2, 250), f"{PI}.18.1.1": (S, "Tray 1"),
+            f"{PI}.2.1.2": (2, 5), f"{PI}.9.1.2": (2, 100), f"{PI}.10.1.2": (2, 0), f"{PI}.18.1.2": (S, "Bypass Tray")})
 KEY = lambda o: tuple(map(int, o.split(".")))
 
 
@@ -534,6 +539,10 @@ try:
     assert s == 200 and got["temp:Disk 2"] == 71 and got["disk:/volume1"] == 96 and got["mem"] == 75 and got["cpu"] == 16, got
     assert t["info"]["name"] == "nas-cpd" and t["info"]["uptime"] == 1234567
     assert call("/api/sources/test", "POST", {**nas, "community": "mala"})[0] == 400  # sin respuesta: error claro
+    s, t = call("/api/sources/test", "POST", {**nas, "kind": "printer"})
+    got = {k: v for k, _, v, _ in t["metrics"]}
+    assert s == 200 and got == {"sup:Black Toner": 7.5, "paper:Tray 1": 50, "paper:Bypass Tray": 0}, got
+    assert t["problems"] == ["Black Toner: queda menos del 10 %"], t["problems"]
     sid = call("/api/sources", "POST", {**nas, "label": "NAS CPD", "every": 60})[1]["id"]
     assert "community" not in call("/api/sources")[1][0] and "community" not in call(f"/api/sources/{sid}")[1]  # secretos fuera
     deadline = time.time() + 20

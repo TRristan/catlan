@@ -183,6 +183,7 @@ Object.assign(views, {
       const [hs0, agents] = await Promise.all([api('health'), pc && ME.admin ? api('agents') : []]), q = qv();
       const hs = hs0.filter(h => (h.kind === 'kitty') === pc), bad = hs.filter(h => h.state === 'warn' || h.state === 'error').length;
       const top = (h, pre) => h.latest.filter(m => m.key.startsWith(pre)).sort((a, b) => b.value - a.value)[0];
+      const low = h => h.latest.filter(m => /^(sup|paper):/.test(m.key)).sort((a, b) => a.value - b.value)[0]; // impresoras
       const shown = hs.filter(h => [srcName(h), h.host, SRC_KIND[h.kind], h.info?.descr].join(' ').toLowerCase().includes(q));
       crumbs([[pc ? 'PCs (Kitty)' : 'Hardware']]);
       app.innerHTML = head(pc ? 'PCs (Kitty)' : 'Hardware', hs.length ? `${hs.length} ${pc ? (hs.length === 1 ? 'PC' : 'PCs') : hs.length === 1 ? 'equipo' : 'equipos'} · ${bad ? `${bad} con avisos` : 'todo en orden'}`
@@ -192,7 +193,7 @@ Object.assign(views, {
         + (shown.length ? `<div class="grid hgrid stagger">${shown.map((h, i) => { const t = top(h, 'temp:'), d = top(h, 'disk:'), c = h.latest.find(m => m.key === 'cpu'), m = h.latest.find(x => x.key === 'mem'), kit = h.kind === 'kitty';
             return `<a class="src-card ${h.state || ''}" style="--i:${Math.min(i, 14)}" href="#/salud/${h.id}">
               <header><span class="mdot ${h.state === 'ok' ? 'up' : h.state ? 'down' : ''}"></span><b>${esc(srcName(h))}</b><small>${esc(kit ? osShort(h.info?.descr) : SRC_KIND[h.kind] || h.kind)}</small>${kit ? secPill(h.info) : ''}</header>
-              <div class="kpis">${kit ? kpi('Memoria', m ? fmtV(m.value, '%') : '—', h.info?.mem_total ? 'de ' + gb(h.info.mem_total) : '') : kpi('Temp. máx.', t ? fmtV(t.value, '°C') : '—', t?.label, t?.value > h.temp_max)}${kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label, d?.value > h.disk_max)}${kpi('CPU', c ? fmtV(c.value, '%') : '—')}</div>
+              <div class="kpis">${kit ? kpi('Memoria', m ? fmtV(m.value, '%') : '—', h.info?.mem_total ? 'de ' + gb(h.info.mem_total) : '') : low(h) ? kpi('Lo que menos queda', fmtV(low(h).value, '%'), low(h).label, low(h).value < 10) : kpi('Temp. máx.', t ? fmtV(t.value, '°C') : '—', t?.label, t?.value > h.temp_max)}${kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label, d?.value > h.disk_max)}${kpi('CPU', c ? fmtV(c.value, '%') : '—')}</div>
               ${h.state === 'error' ? `<p class="hc-err">${ui('alert', 14)}${esc(h.error)}</p>`
                 : h.problems.length ? `<ul class="probs">${h.problems.slice(0, 3).map(p => `<li>${ui('alert', 14)}${esc(p)}</li>`).join('')}${h.problems.length > 3 ? `<li class="dim">y ${h.problems.length - 3} más</li>` : ''}</ul>`
                 : h.state === 'ok' ? `<p class="hc-ok">${ui('check', 14)}Todo en orden</p>` : '<p class="dim small" style="margin:0">Leyendo por primera vez…</p>'}
@@ -214,6 +215,7 @@ Object.assign(views, {
       const lat = k => h.latest.filter(m => m.key.startsWith(k)), top = k => [...lat(k)].sort((a, b) => b.value - a.value)[0];
       const t = top('temp:'), d = top('disk:'), c = lat('cpu')[0], m = lat('mem')[0];
       const kit = h.kind === 'kitty', inf = h.info || {};
+      const sups = h.latest.filter(m => /^(sup|paper):/.test(m.key));
       $('#h-sub').innerHTML = `${esc(kit ? inf.descr || 'Kitty' : SRC_KIND[h.kind] || h.kind)} · <span class="mono">${esc(h.host)}</span>${inf.uptime ? ` · encendido hace ${esc(upTxt(inf.uptime))}` : ''}${h.last ? ` · ${kit ? 'enviado' : 'leído'} ${esc(ago(h.last))}` : ''}${isMuted(h) || isPlanned(h) ? ` · <span class="muted-pill">${ui('bell', 12)}${esc(muteTxt(h))}</span>` : ''}`;
       $('#h-state').innerHTML = h.state === 'error' ? `<div class="banner bad">${ui('alert', 16)}<span>${esc(h.error)}</span></div>`
         : h.problems.length ? `<div class="banner warn">${ui('alert', 16)}<ul>${h.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : '';
@@ -226,6 +228,8 @@ Object.assign(views, {
       const cap = (list, what) => [list.slice(0, 8), list.length > 8 ? `${list.length - 8} ${what} más en «Ver datos».` : ''];
       const [temps, tMore] = cap(pick('temp:'), 'sensores'), [dh, dMore] = cap(pick('disk:'), 'discos'), fans = pick('fan:').slice(0, 8);
       $('#temp-card').hidden = kit;
+      $('#sup-card').hidden = !sups.length;
+      if (sups.length) supplyBars($('#c-sup'), sups);
       $('#kit-card').hidden = !kit;
       if (kit) $('#kit-info').innerHTML = `<table class="data-t"><tbody>${[['Sistema', inf.descr], ['Modelo', inf.model], ['Procesador', inf.cpu && `${inf.cpu}${inf.cores ? ` · ${inf.cores} hilos` : ''}`],
           ['Memoria', inf.mem_total && gb(inf.mem_total)], ['Discos', (inf.disks || []).map(x => `${x.name} ${gb(x.free)} libres de ${gb(x.total)}`).join(' · ')],
@@ -275,7 +279,7 @@ Object.assign(views, {
         $('#if-table').onkeydown = e => e.key === 'Enter' && e.target.matches('tr[data-n]') && e.target.click();
       }
       $('#h-data').innerHTML = h.latest.length ? `<table class="data-t"><thead><tr><th>Lectura</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>${h.latest.map(x =>
-        `<tr><td>${esc(x.label)}</td><td class="dim">${({temp: 'Temperatura', disk: 'Disco', fan: 'Ventilador', cpu: 'CPU', mem: 'Memoria', rx: 'Entrada', tx: 'Salida', err: 'Errores'})[x.key.split(':')[0]] || ''}</td><td>${esc(fmtV(x.value, x.unit))}</td></tr>`).join('')}</tbody></table>`
+        `<tr><td>${esc(x.label)}</td><td class="dim">${({temp: 'Temperatura', disk: 'Disco', fan: 'Ventilador', cpu: 'CPU', mem: 'Memoria', rx: 'Entrada', tx: 'Salida', err: 'Errores', sup: 'Consumible', paper: 'Papel'})[x.key.split(':')[0]] || ''}</td><td>${esc(fmtV(x.value, x.unit))}</td></tr>`).join('')}</tbody></table>`
         : '<p class="muted small">Sin lecturas todavía.</p>';
     };
     app.innerHTML = head(`<span id="h-name"></span>`, '<span id="h-sub"></span>', `<div class="seg" id="rng">${[[6, '6 h'], [24, '24 h'], [168, '7 días'], [720, '30 días'], [2160, '90 días']].map(([v, t]) =>
@@ -285,6 +289,7 @@ Object.assign(views, {
         <p class="dim small" style="margin:8px 0 0">Lo envía Kitty. Solo lo justo para ver fallos: nada de usuarios ni archivos.</p></section>
       <section class="card pad" id="app-card" hidden style="margin-bottom:16px"><h3 class="card-t">Programas <span class="dim small" style="font-weight:400">· los que IT instala y mantiene al día en los PCs (<a href="#/apps">PCs → Programas</a>)</span></h3><div id="app-list"></div></section>
       <section class="card pad" id="ev-card" hidden style="margin-bottom:16px"><h3 class="card-t">Visor de eventos <span class="dim small" style="font-weight:400">· críticos y errores de los últimos 7 días</span></h3><div id="ev-list"></div></section>
+      <section class="card pad" id="sup-card" hidden style="margin-bottom:16px"><h3 class="card-t">Tóner y papel <span class="dim small" style="font-weight:400">· avisa al bajar del 10 %</span></h3><div id="c-sup"></div></section>
       <div class="charts stagger"><section class="card pad" style="--i:0" id="temp-card"><h3 class="card-t">Temperatura</h3><div id="c-temp"></div></section>
         <section class="card pad" style="--i:1"><h3 class="card-t">Ocupación de discos</h3><div id="c-disk"></div><div id="c-disk-h" class="mt"></div></section>
         <section class="card pad" style="--i:2"><h3 class="card-t">CPU y memoria</h3><div id="c-cpu"></div></section>

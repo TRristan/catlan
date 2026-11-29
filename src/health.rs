@@ -280,7 +280,32 @@ fn p_mikrotik(s: &mut Snmp, out: &mut Vec<M>, _probs: &mut Vec<String>) -> Resul
     Ok(())
 }
 
-pub const PROFILES: &[&str] = &["generic", "synology", "qnap", "cisco", "hp", "ubiquiti", "mikrotik", "hikvision"];
+/// % que queda de un consumible o bandeja (Printer MIB, RFC 3805). -1 (otro), -2 (desconocido) y -3 («queda algo»)
+/// no dan porcentaje, ni un máximo que no sea positivo.
+pub fn supply_pct(max: i128, level: i128) -> Option<f64> {
+    (max > 0 && level >= 0).then(|| (100.0 * level as f64 / max as f64).min(100.0))
+}
+
+/// Printer MIB: tóner, tambores y depósitos (prtMarkerSuppliesTable) y bandejas de papel (prtInputTable).
+fn p_printer(s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) -> Result<()> {
+    for (base, key, desc, max, lvl) in [("1.3.6.1.2.1.43.11.1.1", "sup", "6", "8", "9"), ("1.3.6.1.2.1.43.8.2.1", "paper", "18", "9", "10")] {
+        for (i, r) in s.table(base)? {
+            let name = Some(g(&r, desc).txt().trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("{} {i}", if key == "sup" { "Consumible" } else { "Bandeja" }));
+            if let Some(v) = supply_pct(g(&r, max).num(), g(&r, lvl).num()) {
+                // la bandeja manual (prtInputType 5) suele estar vacía: se dibuja, pero no avisa
+                if v < 10.0 && !(key == "paper" && *g(&r, "2") == SV::Int(5)) {
+                    probs.push(format!("{name}: queda menos del 10 %")); // sin la cifra: el aviso es uno por consumible, no uno por punto que baja
+                }
+                out.push(m(format!("{key}:{name}"), name, v, "%"));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub const PROFILES: &[&str] = &["generic", "synology", "qnap", "cisco", "hp", "ubiquiti", "mikrotik", "printer", "hikvision"];
 
 fn profile(kind: &str, s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) -> Result<()> {
     match kind {
@@ -294,6 +319,7 @@ fn profile(kind: &str, s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) 
         "hp" => p_hp(s, out, probs),
         "ubiquiti" => p_ubiquiti(s, out, probs),
         "mikrotik" => p_mikrotik(s, out, probs),
+        "printer" => p_printer(s, out, probs),
         other => bail!("tipo de equipo desconocido: {other}"),
     }
 }
@@ -1025,6 +1051,16 @@ pub fn discover(hosts: &[String], community: &str) -> Result<Vec<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn supply_pct_valores_especiales() {
+        assert_eq!(supply_pct(200, 50), Some(25.0));
+        assert_eq!(supply_pct(100, 0), Some(0.0));
+        assert_eq!(supply_pct(100, 130), Some(100.0));
+        for (max, lvl) in [(100, -1), (100, -2), (100, -3), (-2, 40), (0, 0)] {
+            assert_eq!(supply_pct(max, lvl), None, "{max} {lvl}");
+        }
+    }
 
     struct FakeIf(HashMap<String, IndexMap<String, SV>>);
     impl Walk for FakeIf {
