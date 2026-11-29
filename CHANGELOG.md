@@ -3,6 +3,45 @@
 Cada versión, lo que cambia para quien usa catlan. Sigue [SemVer](https://semver.org/lang/es/): el primer número sube
 cuando hay que hacer algo a mano al actualizar.
 
+## 2.3.0
+
+### Nuevo
+- **Mapa de red en vivo**. Los esquemas muestran el estado del monitor encima: una conexión se pone en rojo (a
+  rayas) si cae el puerto del switch o uno de sus equipos, y engorda con el tráfico del puerto. Al pasar el ratón, los Mbps
+  de entrada y salida. Usa lo que ya leen Monitor y Hardware; se refresca solo.
+- **Copia de la configuración de switches y routers** (Cisco, HP/Aruba y MikroTik). En el equipo de Hardware, pon un
+  usuario SSH en **Editar**: catlan guarda su configuración una vez al día y solo crea una versión nueva cuando algo
+  cambia. En la tarjeta **Configuración** se ven las versiones, los cambios línea a línea y **Copiar ahora**. Si cambia,
+  avisa por tus canales, pero solo de cuántas líneas cambiaron: el texto lleva contraseñas. La clave SSH del equipo se
+  fija la primera vez, y si otro equipo se hace pasar por él, no se le manda la contraseña. Ver y descargar las copias
+  es solo para administradores.
+- **Puertos saturados, sin falsas alarmas**: un puerto de switch avisa cuando pasa del 90 % de su velocidad durante 5
+  minutos seguidos (antes bastaba un pico en una lectura), y el aviso dice desde cuándo. El tráfico de cada boca sigue en
+  la tarjeta **Interfaces** del equipo, con su gráfico de hasta 90 días y los errores por minuto.
+- **¿Dónde está este equipo?** En el buscador (**Alt+C**), escribe `L:` y una MAC o una IP y pulsa Intro: catlan lee
+  la tabla MAC de los switches de Hardware y dice en qué switch, puerto y rack está. Primero sale el puerto de acceso
+  (el que tiene pocas MAC), no los troncales donde aparecen todas. La IP se pasa a MAC con la tabla ARP de los
+  switches o con lo que cuenta Kitty.
+- **SAI / UPS por SNMP** (UPS-MIB estándar, RFC 1628). En Hardware, **Añadir equipo** con el tipo «SAI (UPS-MIB)»:
+  se ven la batería con su autonomía, la carga de salida y si tira de red o de batería. Avisa por tus canales cuando se
+  va la luz, cuando la batería está baja y cuando vuelve la luz (respeta el silencio y el mantenimiento programado).
+  Los SAI que solo hablan NUT, no por ahora.
+- **Impresoras en Hardware**: el tipo **Impresora** lee por SNMP el tóner, los tambores y las bandejas de papel de
+  cualquier impresora de red (Printer MIB) y los dibuja en barras con lo que queda. Avisa cuando algo baja del 10 %,
+  una vez por consumible hasta que se repone; la bandeja manual no avisa aunque esté vacía.
+- **Equipos nuevos en la red**. catlan barre solo cada red de **Redes** (de hasta /22) una vez por hora, con calma y
+  solo con ping, y avisa por tus canales cuando responde una IP que no está en el inventario ni en el monitor. Avisa
+  una sola vez por IP: las ves en **Redes → Equipos nuevos**, donde las das de alta en el inventario o las ignoras.
+- **Página de estado** en `/estado`, sin login, para los usuarios: verde, ámbar o rojo de los servicios del Monitor que
+  elijas, con el nombre público que les pongas, y el título de las incidencias abiertas que publiques (casilla nueva en
+  la incidencia). Viene apagada: se enciende en **Administración → Página de estado**. No enseña hosts, IPs, nombres
+  internos ni el detalle de los fallos.
+- **Tráfico: quién gasta el ancho de banda**, por NetFlow v5 y v9, IPFIX y sFlow v5. Arranca catlan con
+  `CATLAN_FLOW_PORT=2055` (o 6343) y manda ahí el NetFlow o sFlow de tus routers y switches: en **Tráfico** salen los
+  que más envían, los que más reciben y las aplicaciones (HTTPS, DNS, RDP…) de la última hora, el último día o la
+  semana, con el nombre del inventario. Viene apagado, solo acepta lo que llega desde la IP de un equipo de Hardware y
+  guarda 7 días, sumado por minuto.
+
 ## 2.2.2
 
 ### Arreglado

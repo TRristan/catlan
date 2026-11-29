@@ -3,7 +3,9 @@ services:
     build: .
     # o, sin compilar, la imagen publicada con cada versión: image: ghcr.io/trristan/catlan:latest (y quita build)
     ports: ["8080:8080", "514:514/udp"]  # 514/udp: syslog de tus equipos
+    # NetFlow/sFlow: añade "2055:2055/udp" a ports y CATLAN_FLOW_PORT: "2055" a environment
     environment:
+      # CATLAN_FLOW_PORT: "2055"  # colector de NetFlow, IPFIX y sFlow (apagado por defecto)
       # CATLAN_PASSWORD: cambiame   # contraseña inicial del usuario admin (sin ella: admin, a cambiar al entrar)
       # Avisos por correo del monitor (opcional)
       # CATLAN_SMTP_HOST: smtp.tuempresa.com

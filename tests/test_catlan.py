@@ -8,8 +8,8 @@ HERE = Path(__file__).parent.parent  # la raíz del repositorio
 BIN = os.environ.get("CATLAN_BIN") or str(HERE / "target" / "release" / ("catlan.exe" if os.name == "nt" else "catlan"))
 if not Path(BIN).exists():
     sys.exit(f"No encuentro {BIN}: compila con «cargo build --release» o indica la ruta en CATLAN_BIN")
-MIGRATIONS = 35  # migraciones numeradas de src/db.rs
-SECRET = ("community", "pass", "priv_pass")
+MIGRATIONS = 39  # migraciones numeradas de src/db.rs
+SECRET = ("community", "pass", "priv_pass", "ssh_pass")
 SEAL = b"CATLAN-CIFRADO-1"
 sha = lambda t: hashlib.sha256(t.encode()).hexdigest()
 
@@ -265,7 +265,15 @@ MIB = {
     "1.3.6.1.4.1.6574.2.1.1.2.1": (S, "Disk 2"), "1.3.6.1.4.1.6574.2.1.1.5.1": (2, 1), "1.3.6.1.4.1.6574.2.1.1.6.1": (2, 71),
     "1.3.6.1.4.1.6574.3.1.1.2.0": (S, "Volume 1"), "1.3.6.1.4.1.6574.3.1.1.3.0": (2, 11),
 }
+# y en la misma IP, una impresora (Printer MIB): tóner negro al 7,5 %, cian «queda algo» (-3), bandeja manual vacía (no avisa)
+P, PI = "1.3.6.1.2.1.43.11.1.1", "1.3.6.1.2.1.43.8.2.1"
+MIB.update({f"{P}.6.1.1": (S, "Black Toner"), f"{P}.8.1.1": (2, 2000), f"{P}.9.1.1": (2, 150), f"{P}.6.1.2": (S, "Cyan Toner"), f"{P}.8.1.2": (2, 100), f"{P}.9.1.2": (2, -3),
+            f"{PI}.2.1.1": (2, 4), f"{PI}.9.1.1": (2, 500), f"{PI}.10.1.1": (2, 250), f"{PI}.18.1.1": (S, "Tray 1"),
+            f"{PI}.2.1.2": (2, 5), f"{PI}.9.1.2": (2, 100), f"{PI}.10.1.2": (2, 0), f"{PI}.18.1.2": (S, "Bypass Tray")})
 KEY = lambda o: tuple(map(int, o.split(".")))
+# SAI de mentira (UPS-MIB): en batería, batería baja, 12 min de autonomía
+UPS = {"1.3.6.1.2.1.1.1.0": (S, "UPS"), "1.3.6.1.2.1.1.3.0": (T, 100), "1.3.6.1.2.1.1.5.0": (S, "sai-cpd"), "1.3.6.1.2.1.33.1.2.1.0": (2, 3),
+       "1.3.6.1.2.1.33.1.2.3.0": (2, 12), "1.3.6.1.2.1.33.1.2.4.0": (2, 40), "1.3.6.1.2.1.33.1.4.1.0": (2, 5), "1.3.6.1.2.1.33.1.4.4.1.5.1": (2, 35)}
 
 
 class FakeAgent(socketserver.BaseRequestHandler):
@@ -274,7 +282,7 @@ class FakeAgent(socketserver.BaseRequestHandler):
         _, msg, _ = ber_read(data, 0)
         _, _, i = ber_read(msg, 0)
         _, comm, i = ber_read(msg, i)
-        mib = {b"secreta": MIB, b"switch": SW}.get(comm)
+        mib = {b"secreta": MIB, b"switch": SW, b"sai": UPS}.get(comm)
         if mib is None:
             return  # comunidad incorrecta: silencio, como un equipo real
         tag, pdu, _ = ber_read(msg, i)
@@ -310,6 +318,7 @@ SW.update({f"{LL}.3.1": (S, "Gi1/0/1"), f"{L}.5.0.1.1": (S, bytes.fromhex("00505
            f"1.3.6.1.2.1.4.22.1.2.3.10.0.1.15": (S, bytes.fromhex("aabbcc000003"))})
 for port, macs in ((3, ["aabbcc000003"]), (4, ["aabbcc000041", "aabbcc000042"]), (5, [f"aabbcc0000{i:02x}" for i in range(0x50, 0x56)])):
     SW.update({F + ".1." + ".".join(str(b) for b in bytes.fromhex(m)): (2, port) for m in macs})
+SW[F + ".2.170.187.204.0.0.3"] = (2, 5)  # el PC de Gi1/0/3 también se ve por el enlace (en otra VLAN): para localizarlo manda el puerto de acceso
 
 agent = socketserver.ThreadingUDPServer(("127.0.0.1", 0), FakeAgent)
 threading.Thread(target=agent.serve_forever, daemon=True).start()
@@ -518,7 +527,7 @@ try:
     snd = call("/api/sounds?name=Gong", "POST", b"RIFF-fake-wav", ctype="audio/wav")[1]
     assert call(f"/api/sounds/{snd['id']}/audio")[1] == b"RIFF-fake-wav"
     assert call(f"/api/sounds/{snd['id']}", "DELETE")[0] == 204 and call("/api/sounds")[1] == []
-    v3 = {"host": "127.0.0.1", "v3": True, "user": "lector", "auth": "sha", "pass": "clave-larga", "priv": "aes", "priv_pass": "otra-clave"}
+    v3 = {"host": "127.0.0.1", "v3": True, "user": "lector", "auth": "sha", "pass": "clave-larga", "priv": "aes", "priv_pass": "otra-clave", "ssh_user": "admin", "ssh_pass": "clave-ssh"}
     for bad in [{**v3, "user": ""}, {**v3, "auth": "none"}, {**v3, "pass": "corta"}, {**v3, "auth": "sha1"}, {**v3, "priv": "des"}, {**v3, "v3": 2}]:
         assert call("/api/sources", "POST", bad)[0] == 400, bad
     s3, r3 = call("/api/sources", "POST", {**v3, "label": "v3 sin equipo"})
@@ -534,6 +543,15 @@ try:
     assert s == 200 and got["temp:Disk 2"] == 71 and got["disk:/volume1"] == 96 and got["mem"] == 75 and got["cpu"] == 16, got
     assert t["info"]["name"] == "nas-cpd" and t["info"]["uptime"] == 1234567
     assert call("/api/sources/test", "POST", {**nas, "community": "mala"})[0] == 400  # sin respuesta: error claro
+    s, t = call("/api/sources/test", "POST", {**nas, "kind": "sai", "community": "sai"})
+    got = {k: v for k, _, v, _ in t["metrics"]}
+    assert s == 200 and got["bat"] == 40 and got["autonomia"] == 12 and got["carga:1"] == 35, t
+    assert t["problems"] == ["Batería baja", "En batería: se ha ido la luz"], t
+    assert call("/api/sources/test", "POST", {**nas, "kind": "sai"})[0] == 400  # un NAS no es un SAI: error claro
+    s, t = call("/api/sources/test", "POST", {**nas, "kind": "printer"})
+    got = {k: v for k, _, v, _ in t["metrics"]}
+    assert s == 200 and got == {"sup:Black Toner": 7.5, "paper:Tray 1": 50, "paper:Bypass Tray": 0}, got
+    assert t["problems"] == ["Black Toner: queda menos del 10 %"], t["problems"]
     sid = call("/api/sources", "POST", {**nas, "label": "NAS CPD", "every": 60})[1]["id"]
     assert "community" not in call("/api/sources")[1][0] and "community" not in call(f"/api/sources/{sid}")[1]  # secretos fuera
     deadline = time.time() + 20
@@ -963,6 +981,21 @@ try:
     assert call(f"/api/sources/{sw_src['id']}/topology", "POST")[1]["map"] == tp["map"]  # otra vez: rehace el mismo esquema
     nada = call("/api/sources", "POST", {"host": "127.0.0.1", "port": APORT, "community": "secreta", "kind": "generic"})[1]  # el NAS: sin vecinos
     assert call(f"/api/sources/{nada['id']}/topology", "POST")[0] == 400
+    # Localizar un equipo: MAC (en cualquier formato) o IP -> switch, puerto de acceso primero y rack del switch
+    sw_it = call("/api/items", "POST", {"name": "sw-planta", "kind": "switch"})[1]
+    assert call(f"/api/sources/{sw_src['id']}", "PUT", {"item": sw_it["id"]})[0] == 200
+    rk = call("/api/maps?type=rack&name=Rack%20planta", "POST", b"", ctype="")[1]["id"]
+    assert call(f"/api/maps/{rk}", "PUT", {"data": {"type": "rack", "height": 12, "devices": [{"id": "s", "t": "switch", "u": 10, "h": 1, "item": sw_it["id"]}]}})[0] == 200
+    st, lo = call("/api/locate?q=AABB.CC00.0003")
+    assert st == 200 and lo["mac"] == "aa:bb:cc:00:00:03" and lo["ip"] == "10.0.1.15" and lo["item"]["id"] == pc["id"], (st, lo)
+    assert [(h["switch"], h["port"], h["macs"]) for h in lo["hits"]] == [("sw-planta", "Gi1/0/3", 1)], lo  # no Gi1/0/5, el enlace
+    assert lo["hits"][0]["rack"] == {"id": rk, "name": "Rack planta", "u": 10} and lo["hits"][0]["item"] == sw_it["id"]
+    assert not set(SECRET) & set(json.dumps(lo).split('"')), lo  # ni communities ni contraseñas
+    assert call("/api/locate?q=10.0.1.15")[1]["hits"] == lo["hits"]  # la IP, por la ARP del switch
+    assert call("/api/locate?q=aa:bb:cc:00:00:99")[1]["hits"] == []
+    for bad in ["", "hola", "aa:bb:cc", "10.0.0.256", "aabbcc00000g"]:
+        assert call("/api/locate?q=" + urllib.parse.quote(bad))[0] == 400, bad
+    call(f"/api/maps/{rk}", "DELETE"), call(f"/api/items/{sw_it['id']}", "DELETE")
     for x in (sw_src, nada):
         call(f"/api/sources/{x['id']}", "DELETE")
     # Muchas peticiones a la vez con la misma sesión: ninguna puede salir 401 (q() lee las filas dentro del candado)
@@ -1186,7 +1219,8 @@ try:
     call(f"/api/maps/{rk2['id']}", "DELETE")
     call(f"/api/log/{call(f'/api/log?kind=rack&ref={rk2['id']}')[1][0]['id']}/undo", "POST")
     assert call(f"/api/maps/{rk2['id']}")[1]["data"]["devices"][0]["item"] == eq["id"]
-    assert call(f"/api/log/{call('/api/log')[1][-1]['id']}/undo", "POST")[0] == 400  # no es un borrado
+    otra = next(e for e in call("/api/log")[1] if e["action"] != "borrar")  # la más antigua de las 300 puede ser un borrado
+    assert call(f"/api/log/{otra['id']}/undo", "POST")[0] == 400  # no es un borrado
     # Mantenimiento programado: de un equipo o de todo un rack; mientras no empieza, avisa como siempre
     ck = call("/api/checks", "POST", {"host": "10.9.9.9", "every": 3600})[1]
     iso = lambda m: (datetime.now(timezone.utc) + timedelta(minutes=m)).isoformat()

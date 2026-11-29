@@ -101,6 +101,13 @@ Object.assign(views, {
               <textarea id="sso-m" name="map" rows="4" class="mono" placeholder="Administradores de catlan | admin&#10;IT | Técnicos&#10;Dirección | Lectura"></textarea></div>
             <div class="field full"><button class="btn pri">${ui('check', 16)}Guardar inicio de sesión</button></div>
           </form></section>
+        <section class="card pad mt" aria-labelledby="st-t"><h3 class="card-t" id="st-t">${ui('pulse', 16)}Página de estado</h3>
+          <p class="small muted" style="margin:0 0 12px">Una página sin login en <a href="/estado" target="_blank" rel="noopener"><code>/estado</code></a> para los usuarios: verde, ámbar o rojo para los servicios que marques, con el nombre que escribas, y el título de las incidencias abiertas que publiques desde la propia incidencia. No enseña hosts, IPs ni el detalle de los fallos.</p>
+          <form id="st-f" class="fields" autocomplete="off">
+            <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="on"> Activada</label>
+            <div id="st-l"></div>
+            <div class="field"><button class="btn pri">${ui('check', 16)}Guardar página de estado</button></div>
+          </form></section>
         <section class="card pad mt" style="border-color:color-mix(in oklab,var(--bad) 45%,var(--line))" aria-labelledby="dz-t">
           <h3 class="card-t" id="dz-t" style="color:var(--bad)">${ui('alert', 16)} Zona de peligro</h3>
           <p class="small" style="margin:0 0 12px">Borra todo el contenido de catlan: wiki, inventario, esquemas, racks, monitor, salud, incidencias, Kittys, dashboard, sonidos y actividad. Se quedan los usuarios y los grupos.</p>
@@ -125,6 +132,19 @@ Object.assign(views, {
     };
     $('#sso-cb').textContent = location.origin + '/api/sso/callback';
     paintSso(await api('sso/config'));
+    const paintStatus = s => {
+      $('#st-f').on.checked = s.on;
+      $('#st-l').innerHTML = s.checks.length ? s.checks.map(c => `<div class="field" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-id="${+c.id}" aria-label="Que salga ${esc(c.name)}"${c.public != null ? ' checked' : ''}>
+        <span class="small" style="min-width:10em">${esc(c.name)}</span><input data-name="${+c.id}" maxlength="80" placeholder="Nombre público" aria-label="Nombre público de ${esc(c.name)}" value="${esc(c.public || '')}"></div>`).join('')
+        : '<p class="dim small">Aún no vigilas nada en el Monitor.</p>';
+    };
+    paintStatus(await api('status-page'));
+    $('#st-f').onsubmit = async e => {
+      e.preventDefault();
+      const checks = [...$('#st-l').querySelectorAll('input[data-id]:checked')].map(x => ({id: +x.dataset.id, name: $(`#st-l [data-name="${x.dataset.id}"]`).value.trim()}));
+      if (checks.some(c => !c.name)) return toast('Escribe el nombre público de cada servicio que sale', 'bad');
+      try { paintStatus(await api('status-page', 'PUT', {on: e.target.on.checked, checks})); toast('Página de estado guardada'); } catch {}
+    };
     $('#sso-f').onsubmit = async e => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target)), map = [];

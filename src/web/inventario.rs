@@ -38,6 +38,23 @@ pub fn routes() -> Vec<Route> {
         r("GET", "/api/subnets/{id}/ips", Perm::User, Ctx::subnet_ips),
         r("GET", "/api/subnets/{id}/scan", Perm::User, Ctx::subnet_ips), // lo último escaneado, sin escanear
         r("POST", "/api/subnets/{id}/scan", Perm::User, Ctx::subnet_ips),
+        // equipos nuevos que encuentra el barrido automático: los que siguen sin estar en el inventario
+        r("GET", "/api/newips", Perm::User, |_| {
+            Ok(js(
+                200,
+                q(
+                    "SELECT n.id, n.ip, n.first, n.last, n.subnet, s.cidr, s.name AS subnet_name FROM newips n LEFT JOIN subnets s ON s.id = n.subnet                      WHERE n.state = 'nueva' AND n.ip NOT IN (SELECT ip FROM items) ORDER BY n.id DESC LIMIT 500",
+                    p![],
+                )?
+                .rows,
+            ))
+        }),
+        r("POST", "/api/newips/{id}/ignore", Perm::User, |c| {
+            let Some(n) = q("SELECT ip, subnet FROM newips WHERE id=?", p![c.id()])?.one() else { return Ok(err(404, "no existe")) };
+            q("UPDATE newips SET state='ignorada' WHERE id=?", p![c.id()])?;
+            c.log("ignorar IP", "subnet", &n["subnet"], &n["ip"], &json!({"ip": n["ip"]}))?;
+            Ok(no_content())
+        }),
         // solo los administradores eligen qué se instala en los PCs
         r("GET", "/api/apps", Perm::User, Ctx::crud_list),
         r("POST", "/api/apps", Perm::Admin, Ctx::crud_create),
@@ -65,7 +82,7 @@ pub fn table_cols(t: &str) -> Option<&'static [&'static str]> {
         "pages" => &["title", "body", "kitty"],
         "items" => &["name", "kind", "ip", "serial", "location", "status", "notes", "warranty"],
         "checks" => &["host", "label", "item", "every", "kind", "port", "url", "expect", "warn_days", "sound"],
-        "sources" => &["host", "label", "item", "kind", "community", "port", "user", "pass", "every", "temp_max", "disk_max", "v3", "auth", "priv", "priv_pass"],
+        "sources" => &["host", "label", "item", "kind", "community", "port", "user", "pass", "every", "temp_max", "disk_max", "v3", "auth", "priv", "priv_pass", "ssh_user", "ssh_pass", "ssh_port"],
         "expiries" => &["name", "kind", "date", "item", "notes"],
         "subnets" => &["name", "cidr", "vlan", "notes"],
         "apps" => &["name", "winget", "notes"],
@@ -195,6 +212,14 @@ impl Ctx {
                 }
                 check_source(&d, false)?;
                 d.insert("last".into(), Value::Null); // leer ya con la configuración nueva
+                let old = q("SELECT host, ssh_port, ssh_user FROM sources WHERE id=?", p![rid])?.one().unwrap_or_default();
+                let [host, port, user] = ["host", "ssh_port", "ssh_user"].map(|k| d.get(k).is_some_and(|v| db::jv(v) != db::jv(&old[k])));
+                if host || port {
+                    d.insert("ssh_key".into(), Value::Null); // otro equipo: su clave se fija de nuevo
+                }
+                if host || port || user || d.contains_key("ssh_pass") {
+                    d.insert("cfg_last".into(), Value::Null); // copiar ya con lo nuevo
+                }
             }
             _ => {}
         }
@@ -233,6 +258,9 @@ impl Ctx {
             let (t, col) = if res == "checks" { ("pings", "check_id") } else { ("metrics", "source_id") };
             q(&format!("DELETE FROM {t} WHERE {col}=?"), p![rid])?;
             q(&format!("DELETE FROM {t}_h WHERE {col}=?"), p![rid])?;
+        }
+        if res == "sources" {
+            q("DELETE FROM configs WHERE source=?", p![rid])?; // las copias de su configuración también
         }
         if res == "items" {
             q("DELETE FROM software WHERE item=?", p![rid])?; // si su Kitty sigue, los manda otra vez con la ficha nueva

@@ -7,7 +7,7 @@
 
 **El gato amigo de los IT.** Inventario, wiki, esquemas de red, racks, monitor, salud de equipos e incidencias en una sola web, autoalojada y 100 % local.
 
-![Estado](https://img.shields.io/badge/versión-2.2.2-blue)
+![Estado](https://img.shields.io/badge/versión-2.3.0-blue)
 ![Rust](https://img.shields.io/badge/hecho%20en-Rust-b7410e)
 ![Ejecutable](https://img.shields.io/badge/servidor-un%20solo%20ejecutable-success)
 ![Datos](https://img.shields.io/badge/datos-solo%20en%20tu%20servidor-1f9d6a)
@@ -71,17 +71,21 @@ van sus discos y qué incidencias tiene abiertas. Con historial de cada cambio.
 |---|---|
 | <img src="docs/screenshots/inventario.png" alt="Inventario"> | **Inventario** · equipos con IP, nº de serie, ubicación, estado y fin de garantía. Altas a mano, en serie o **descubriendo la red** (ping, SNMP y DNS). Filtro al vuelo, **exportar a CSV** y las garantías que caducan, arriba y con aviso. |
 | <img src="docs/screenshots/equipo.png" alt="Ficha de un equipo"> | **Ficha de cada equipo** · copiar IP, ping al momento, abrir su web, su estado en el monitor y todo lo que lo menciona: páginas, esquemas, racks e incidencias. |
-| <img src="docs/screenshots/topologia.png" alt="Topología automática"> | **Esquemas y topología automática** · diagramas de red con iconos y, con un clic, catlan lee **LLDP, CDP y la tabla MAC** de un switch y dibuja qué equipo está en qué puerto. |
+| <img src="docs/screenshots/topologia.png" alt="Topología automática"> | **Esquemas y topología automática** · diagramas de red con iconos y, con un clic, catlan lee **LLDP, CDP y la tabla MAC** de un switch y dibuja qué equipo está en qué puerto. **En vivo**: conexiones en rojo si cae el puerto o el equipo y más gruesas cuanto más tráfico. |
 | <img src="docs/screenshots/rack.png" alt="Rack"> | **Racks** · armarios montados U a U, con bocas de switch, patch panel y PDU anotables. |
-| | **Redes (IPAM)** · subredes con sus IPs libres y en uso, escaneo y **conflictos**: IP repetida en el inventario o equipo que responde sin estar en él. |
+| | **Redes (IPAM)** · subredes con sus IPs libres y en uso, escaneo y **conflictos**: IP repetida en el inventario o equipo que responde sin estar en él. Barrido automático cada hora: **aviso de equipos nuevos** en la red, una vez por IP. |
 | | **Caducidades** · licencias, dominios, certificados y contratos con aviso 30 días antes y el mismo día, como las garantías. |
 | | **Syslog** · catlan escucha en UDP 514 y lo que envía cada equipo del inventario sale en su ficha (30 días). |
+| | **Tráfico** · quién gasta el ancho de banda, por IP y por aplicación, con **NetFlow v5/v9, IPFIX y sFlow v5** de tus routers y switches (`CATLAN_FLOW_PORT`, apagado por defecto; 7 días). |
 | <img src="docs/screenshots/monitor.png" alt="Monitor"> | **Monitor** · ping, puertos TCP, webs, certificados SSL y DNS cada pocos segundos. Avisa en pantalla, con el **sonido de cada dispositivo** y por correo, Telegram o webhook. Si cae un switch, avisa de él y no de todo lo que cuelga de él. Informe mensual de disponibilidad. |
-| <img src="docs/screenshots/salud-kittens.png" alt="Hardware"> | **Hardware** y **PCs (Kitty)** · temperaturas, discos, ventiladores, RAID y puertos por **SNMP v2c y v3** (Synology, QNAP, Cisco, HP/Aruba, Ubiquiti, MikroTik…), grabadores Hikvision y **PCs con Kitty**, con gráficos de hasta 90 días. |
+| | **SAI / UPS** · batería, autonomía, carga de salida y si tira de batería, por **SNMP** (UPS-MIB, RFC 1628), con aviso de corte de luz, batería baja y vuelta a la red. |
+| <img src="docs/screenshots/salud-kittens.png" alt="Hardware"> | **Hardware** y **PCs (Kitty)** · temperaturas, discos, ventiladores, RAID y puertos por **SNMP v2c y v3** (Synology, QNAP, Cisco, HP/Aruba, Ubiquiti, MikroTik…), **tóner y papel de impresoras**, grabadores Hikvision y **PCs con Kitty**, con gráficos de hasta 90 días. |
+| | **Copia de configuraciones** · la `running-config` de los switches y routers (Cisco, HP/Aruba, MikroTik) por **SSH**, una vez al día, con los cambios entre versiones y aviso si cambia. |
 | <img src="docs/screenshots/incidencias.png" alt="Incidencias"> | **Incidencias** · prioridad, estado, persona o grupo asignado, seguimiento e incidencias hijas, en lista o en **tablero**, con tus **tareas y notas personales** al lado. Los usuarios las abren **desde Kitty**, en su PC; las críticas avisan por tus canales. |
+| | **Página de estado** · `/estado`, sin login, para los usuarios: verde, ámbar o rojo de los servicios que elija un administrador, con su nombre público, y las incidencias abiertas que publiques. Apagada por defecto; nunca enseña hosts ni IPs. |
 | <img src="docs/screenshots/salud-kitty.png" alt="Un PC con Kitty"> | **Control remoto** · ver y manejar la pantalla de un PC con Kitty desde el navegador, siempre con el permiso de quien lo está usando. Sin abrir puertos en el PC y con registro de cada sesión. |
 | <img src="docs/screenshots/wiki-guia.png" alt="Wiki"> | **Wiki** · procedimientos en Markdown con editor visual. `[[#id]]` enlaza un equipo, `[[INC-n]]` una incidencia y `[[Página]]` otra página. Una instalación nueva trae la **Guía de catlan**. |
-| <img src="docs/screenshots/buscador.png" alt="Buscador"> | **Buscador global** (`Alt+C` o `/`) · busca en todo; `W:` wiki, `U:` equipos, `T:` incidencias. |
+| <img src="docs/screenshots/buscador.png" alt="Buscador"> | **Buscador global** (`Alt+C` o `/`) · busca en todo; `W:` wiki, `U:` equipos, `T:` incidencias y `L:` **dónde está una MAC o IP** (switch, puerto y rack). |
 | <img src="docs/screenshots/opciones.png" alt="Administración"> | **Administración** (administradores) · usuarios y grupos con permisos de edición o solo vista, **avisos** configurables con prueba, **copia de seguridad** descargable y zona de peligro. |
 
 Además: **dashboard** personalizable (arrastrar, agrandar, líneas, barras o tarta), **Actividad** con una foto de cada versión,
@@ -291,6 +295,7 @@ Todo se configura desde la web. Opcionalmente, con variables de entorno:
 | `CATLAN_DATA` | `data/` junto al ejecutable | Carpeta de la base de datos |
 | `CATLAN_PASSWORD` | (vacío) | Contraseña inicial de `admin`. Vacía: `admin`, a cambiar al entrar |
 | `CATLAN_SYSLOG_PORT` | `514` | Puerto UDP del receptor de syslog (`0`: sin syslog; en Linux, 514 necesita root o `CAP_NET_BIND_SERVICE`) |
+| `CATLAN_FLOW_PORT` | `0` | Puerto UDP del colector de NetFlow, IPFIX y sFlow (lo típico: `2055` o `6343`; `0`: apagado). Solo acepta lo que llega de la IP de un equipo de Hardware |
 | `CATLAN_CERT` · `CATLAN_KEY` | (vacío) | Certificado y clave propios (PEM). Vacío: autofirmado en `data/tls.pem` |
 | `CATLAN_PROXIES` | `127.0.0.1,::1` | Proxies de confianza: solo de ellos se cree `X-Forwarded-For` y `X-Forwarded-Proto` |
 | `CATLAN_SMTP_HOST` · `_PORT` · `_USER` · `_PASS` | (vacío) · `587` | Correo de avisos (465 = SSL directo). Lo de **Administración → General** manda sobre esto |
@@ -328,6 +333,8 @@ src/          el servidor (Rust)
   monitor.rs    comprobaciones, avisos, resúmenes, SLA, syslog e IPAM
   snmp.rs       SNMP v2c y v3 (BER a mano, firma y cifrado USM)
   health.rs     perfiles por fabricante, interfaces, topología y Kitty
+  flows.rs      colector de NetFlow v5/v9, IPFIX y sFlow v5 (a mano), sumado por minuto
+  configs.rs    copia diaria de la configuración de switches y routers por SSH, con versiones y diff
   crypto.rs     contraseñas, copias cifradas y TOTP
   ui/           la web (HTML, CSS y JS sin dependencias): index.html, css/ y js/; build.rs la une
                 en una sola página dentro del ejecutable, en orden de nombre (10-…, 20-…)
@@ -363,8 +370,10 @@ pasa todo en cada cambio (el servidor en Linux, Kitty en Windows).
   número de la versión.
 - La ventana de Kitty es **solo para Windows**; en Linux, Kitty envía el estado del equipo sin ventana.
 - La imagen de Docker no incluye `kitty.exe`: cópialo a `/data` para repartirlo.
-- Perfiles SNMP de Cisco, HP/Aruba, Ubiquiti, MikroTik y Hikvision **sin probar todavía con hardware real**;
-  la auto-topología está probada con agentes simulados (snmpsim), no con un switch físico.
+- Perfiles SNMP de Cisco, HP/Aruba, Ubiquiti, MikroTik, SAI (UPS-MIB), impresoras y Hikvision **sin probar todavía con hardware real**;
+  la auto-topología está probada con agentes simulados (snmpsim), no con un switch físico. La copia de configuraciones
+  por SSH está probada contra un servidor SSH simulado, no con un Cisco, HP o MikroTik reales. NetFlow, IPFIX y sFlow
+  están probados con paquetes hechos a mano, no con un exportador real; de v9/IPFIX no se lee el muestreo.
 - El control remoto ve y maneja **solo la pantalla principal** del PC.
 - Un usuario puede terminar `kitty.exe` desde el Administrador de tareas. El envío del estado no se corta (lo hace
   el servicio de SYSTEM) y Kitty vuelve a abrirse en el siguiente inicio de sesión.

@@ -1,8 +1,10 @@
 //! catlan: el gato amigo de los IT. Wiki + inventario + esquemas + racks + monitor, en un solo ejecutable.
 #![allow(clippy::type_complexity)] // tuplas en cachés y tablas pequeñas: más claras aquí que con alias
 mod config;
+mod configs;
 mod crypto;
 mod db;
+mod flows;
 mod health;
 mod monitor;
 mod remote;
@@ -14,7 +16,7 @@ mod util;
 mod validate;
 mod web;
 
-use config::{DATA, PASSWORD, PORT, SYSLOG_PORT, VERSION, scheme};
+use config::{DATA, FLOW_PORT, PASSWORD, PORT, SYSLOG_PORT, VERSION, scheme};
 use std::io::IsTerminal;
 
 /// La primera página de la wiki en una instalación nueva: cómo se usa catlan y qué hace con los datos.
@@ -88,6 +90,9 @@ fn start(args: &[String]) -> anyhow::Result<()> {
     std::thread::spawn(update::auto_loop);
     if *SYSLOG_PORT != 0 {
         std::thread::spawn(monitor::syslog_server);
+    }
+    if *FLOW_PORT != 0 {
+        std::thread::spawn(flows::server);
     }
     // Ctrl+C o SIGTERM (docker stop): espera a la escritura en curso, no deja empezar otra y vuelca el WAL en catlan.db
     ctrlc::set_handler(|| {

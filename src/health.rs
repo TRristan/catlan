@@ -280,7 +280,84 @@ fn p_mikrotik(s: &mut Snmp, out: &mut Vec<M>, _probs: &mut Vec<String>) -> Resul
     Ok(())
 }
 
-pub const PROFILES: &[&str] = &["generic", "synology", "qnap", "cisco", "hp", "ubiquiti", "mikrotik", "hikvision"];
+pub const UPS_ON_BATTERY: &str = "En batería: se ha ido la luz";
+pub const UPS_LOW: &str = "Batería baja";
+
+/// Avisos de un SAI con upsBatteryStatus (2 normal, 3 baja, 4 agotada) y upsOutputSource (5 batería).
+pub fn ups_probs(battery: Option<i128>, source: Option<i128>) -> Vec<String> {
+    let mut probs = vec![];
+    match battery {
+        Some(3) => probs.push(UPS_LOW.to_string()),
+        Some(4) => probs.push(format!("{UPS_LOW}: agotada")),
+        _ => {}
+    }
+    if source == Some(5) {
+        probs.push(UPS_ON_BATTERY.into());
+    }
+    probs
+}
+
+/// Estado con el que se avisa: en un SAI cada paso (corte de luz, batería baja, vuelta a la red) es noticia, no solo el primero.
+pub fn alert_state(state: &str, probs: &[String]) -> String {
+    let (bat, low) = (probs.iter().any(|p| p == UPS_ON_BATTERY), probs.iter().any(|p| p.starts_with(UPS_LOW)));
+    match (bat, low) {
+        (true, true) => "warn:bateria-baja".into(),
+        (true, false) => "warn:bateria".into(),
+        (false, true) => "warn:baja".into(),
+        _ => state.into(),
+    }
+}
+
+/// SAI con la UPS-MIB estándar (RFC 1628): batería, autonomía, carga de salida y si tira de batería.
+fn p_sai(s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) -> Result<()> {
+    let (st, min, chg, src) = ("1.3.6.1.2.1.33.1.2.1.0", "1.3.6.1.2.1.33.1.2.3.0", "1.3.6.1.2.1.33.1.2.4.0", "1.3.6.1.2.1.33.1.4.1.0");
+    let gv = s.get(&[st, min, chg, src])?;
+    if gv.values().all(|v| *v == SV::Null) {
+        bail!("el equipo no responde a la UPS-MIB (RFC 1628)");
+    }
+    if let Some(v) = g(&gv, chg).int() {
+        out.push(m("bat", "Batería", v as f64, "%"));
+    }
+    if let Some(v) = g(&gv, min).int() {
+        out.push(m("autonomia", "Autonomía", v as f64, "min"));
+    }
+    let lines = s.walk("1.3.6.1.2.1.33.1.4.4.1.5")?; // upsOutputPercentLoad, una por fase
+    for (i, v) in &lines {
+        if let Some(v) = v.int() {
+            let label = if lines.len() > 1 { format!("Carga de salida, fase {i}") } else { "Carga de salida".into() };
+            out.push(m(format!("carga:{i}"), label, v as f64, "%"));
+        }
+    }
+    probs.extend(ups_probs(g(&gv, st).int(), g(&gv, src).int()));
+    Ok(())
+}
+
+/// % que queda de un consumible o bandeja (Printer MIB, RFC 3805). -1 (otro), -2 (desconocido) y -3 («queda algo»)
+/// no dan porcentaje, ni un máximo que no sea positivo.
+pub fn supply_pct(max: i128, level: i128) -> Option<f64> {
+    (max > 0 && level >= 0).then(|| (100.0 * level as f64 / max as f64).min(100.0))
+}
+
+/// Printer MIB: tóner, tambores y depósitos (prtMarkerSuppliesTable) y bandejas de papel (prtInputTable).
+fn p_printer(s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) -> Result<()> {
+    for (base, key, desc, max, lvl) in [("1.3.6.1.2.1.43.11.1.1", "sup", "6", "8", "9"), ("1.3.6.1.2.1.43.8.2.1", "paper", "18", "9", "10")] {
+        for (i, r) in s.table(base)? {
+            let name = Some(g(&r, desc).txt().trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("{} {i}", if key == "sup" { "Consumible" } else { "Bandeja" }));
+            if let Some(v) = supply_pct(g(&r, max).num(), g(&r, lvl).num()) {
+                // la bandeja manual (prtInputType 5) suele estar vacía: se dibuja, pero no avisa
+                if v < 10.0 && !(key == "paper" && *g(&r, "2") == SV::Int(5)) {
+                    probs.push(format!("{name}: queda menos del 10 %")); // sin la cifra: el aviso es uno por consumible, no uno por punto que baja
+                }
+                out.push(m(format!("{key}:{name}"), name, v, "%"));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub const PROFILES: &[&str] = &["generic", "synology", "qnap", "cisco", "hp", "ubiquiti", "mikrotik", "sai", "printer", "hikvision"];
 
 fn profile(kind: &str, s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) -> Result<()> {
     match kind {
@@ -294,6 +371,8 @@ fn profile(kind: &str, s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) 
         "hp" => p_hp(s, out, probs),
         "ubiquiti" => p_ubiquiti(s, out, probs),
         "mikrotik" => p_mikrotik(s, out, probs),
+        "sai" => p_sai(s, out, probs),
+        "printer" => p_printer(s, out, probs),
         other => bail!("tipo de equipo desconocido: {other}"),
     }
 }
@@ -349,8 +428,10 @@ pub const IF: &[(&str, &str)] = &[
 ];
 const PORT_TYPES: &[i128] = &[6, 23, 62, 69, 71, 117, 161]; // ethernet, PPP (WAN), fast/gigabit, wifi, LAG; fuera loopback, VLAN, túneles
 
-type Counters = HashMap<String, (f64, i128, i128, i128)>;
-/// id de la fuente -> {ifIndex: (hora, entrada, salida, errores)}: un contador solo dice algo frente al anterior
+const SAT_SECS: f64 = 300.0; // un pico de un minuto no es saturación: avisa con 5 min seguidos por encima del 90 %
+
+type Counters = HashMap<String, (f64, i128, i128, i128, Option<f64>)>;
+/// id de la fuente -> {ifIndex: (hora, entrada, salida, errores, saturado desde)}: un contador solo dice algo frente al anterior
 pub static IF_PREV: LazyLock<Mutex<HashMap<i64, Counters>>> = LazyLock::new(Default::default);
 
 /// Puertos con su estado y, desde la segunda lectura, Mbps de entrada/salida y errores por minuto.
@@ -379,10 +460,8 @@ pub fn interfaces(s: &mut dyn Walk, sid: Option<i64>, out: &mut Vec<M>, probs: &
         let mut p = json!({"i": i.parse::<i64>().unwrap_or(0), "name": name, "alias": alias, "up": up, "admin": admin, "speed": speed as i64});
         let rin = c["hin"].get(i).and_then(SV::int);
         let (rout, err) = (g(&c["hout"], i).num(), g(&c["ierr"], i).num() + g(&c["oerr"], i).num());
-        if let Some(rin) = rin {
-            nowc.insert(i.clone(), (t, rin, rout, err));
-        }
-        if let (Some(&(pt, pin, pout, perr)), Some(rin)) = (prev.get(i), rin)
+        let mut sat = None;
+        if let (Some(&(pt, pin, pout, perr, psat)), Some(rin)) = (prev.get(i), rin)
             && t > pt
         {
             let dt = t - pt;
@@ -412,9 +491,16 @@ pub fn interfaces(s: &mut dyn Walk, sid: Option<i64>, out: &mut Vec<M>, probs: &
                     probs.push(format!("{name}: {} errores/min", fmt_g(er)));
                 }
                 if up && speed != 0 && rx.max(tx) > speed as f64 * 0.9 {
-                    probs.push(format!("{name}: al {:.0} % de su capacidad", rx.max(tx) / speed as f64 * 100.0));
+                    let since = psat.unwrap_or(pt); // la lectura es la media desde la anterior: saturado desde entonces
+                    sat = Some(since);
+                    if t - since >= SAT_SECS {
+                        probs.push(format!("{name}: al {:.0} % de su capacidad desde hace {:.0} min", rx.max(tx) / speed as f64 * 100.0, (t - since) / 60.0));
+                    }
                 }
             }
+        }
+        if let Some(rin) = rin {
+            nowc.insert(i.clone(), (t, rin, rout, err, sat));
         }
         if !alias.is_empty() && admin && !up {
             probs.push(format!("{name} ({alias}): caído")); // con descripción = puerto importante (uplink, servidor…): caído es noticia
@@ -496,6 +582,42 @@ fn natural(s: &str) -> Vec<(u128, String)> {
     out
 }
 
+/// Nombre de cada interfaz: ifIndex -> Gi1/0/1 (ifName o, si no hay, ifDescr). Vacío: el equipo no contesta.
+fn if_names(s: &mut Snmp) -> IndexMap<String, SV> {
+    let names = s.walk(IF.iter().find(|x| x.0 == "name").unwrap().1).unwrap_or_default();
+    if !names.is_empty() {
+        return names;
+    }
+    s.walk(IF.iter().find(|x| x.0 == "descr").unwrap().1).unwrap_or_default()
+}
+
+/// Tabla MAC (Q-BRIDGE con VLAN, o BRIDGE clásica) por puerto, ifIndex -> MACs, y la tabla ARP, MAC -> IP. Lo que falte, vacío.
+fn mac_tables(s: &mut Snmp) -> (IndexMap<String, BTreeSet<String>>, HashMap<String, String>) {
+    let port_if = s.walk(BRIDGE_IF).unwrap_or_default(); // puerto del bridge -> ifIndex
+    let mut fdb = s.walk(FDB_Q).unwrap_or_default();
+    if fdb.is_empty() {
+        fdb = s.walk(FDB_D).unwrap_or_default();
+    }
+    let mut macs: IndexMap<String, BTreeSet<String>> = IndexMap::new();
+    for (k, bp) in &fdb {
+        let parts: Vec<&str> = k.split('.').collect();
+        if parts.len() >= 6 {
+            let mac = parts[parts.len() - 6..].iter().map(|x| format!("{:02x}", x.parse::<u64>().unwrap_or(0))).collect::<Vec<_>>().join(":");
+            let ifi = port_if.get(&bp.text()).unwrap_or(bp).text();
+            macs.entry(ifi).or_default().insert(mac);
+        }
+    }
+    let mut arp = HashMap::new();
+    for (k, v) in s.walk(ARP).unwrap_or_default() {
+        // índice: ifIndex.a.b.c.d -> MAC en binario
+        let p: Vec<&str> = k.split('.').collect();
+        if let (5, Some(mac)) = (p.len(), mac_txt(&v.raw())) {
+            arp.insert(mac, p[1..].join("."));
+        }
+    }
+    (macs, arp)
+}
+
 /// Vecinos del switch, por puerto: [{port, via: lldp|cdp|mac, name, ip, mac, rport, icon}]. Cada tabla que falte, se salta.
 pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
     fn safe(s: &mut Snmp, base: &str) -> IndexMap<String, SV> {
@@ -504,12 +626,7 @@ pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
     fn safe_t(s: &mut Snmp, base: &str) -> IndexMap<String, IndexMap<String, SV>> {
         s.table(base).unwrap_or_default()
     }
-    let if_name = IF.iter().find(|x| x.0 == "name").unwrap().1;
-    let if_descr = IF.iter().find(|x| x.0 == "descr").unwrap().1;
-    let mut names = safe(s, if_name);
-    if names.is_empty() {
-        names = safe(s, if_descr); // ifIndex -> Gi1/0/1
-    }
+    let names = if_names(s);
     let by_name: HashMap<String, String> = names.iter().map(|(k, v)| (v.text(), k.clone())).collect();
     type Found = IndexMap<String, Vec<Map<String, Value>>>;
     let mut found: Found = IndexMap::new();
@@ -568,29 +685,8 @@ pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
                    "icon": caps_icon(&g(&r, "9").raw(), true)}),
         );
     }
-    // Tabla MAC (Q-BRIDGE con VLAN, o BRIDGE clásica): en los puertos sin vecino LLDP/CDP y con pocas MAC, un equipo por MAC
-    let port_if = safe(s, BRIDGE_IF); // puerto del bridge -> ifIndex
-    let mut fdb = safe(s, FDB_Q);
-    if fdb.is_empty() {
-        fdb = safe(s, FDB_D);
-    }
-    let mut macs: IndexMap<String, BTreeSet<String>> = IndexMap::new();
-    for (k, bp) in &fdb {
-        let parts: Vec<&str> = k.split('.').collect();
-        if parts.len() >= 6 {
-            let mac = parts[parts.len() - 6..].iter().map(|x| format!("{:02x}", x.parse::<u64>().unwrap_or(0))).collect::<Vec<_>>().join(":");
-            let ifi = port_if.get(&bp.text()).unwrap_or(bp).text();
-            macs.entry(ifi).or_default().insert(mac);
-        }
-    }
-    let mut arp = HashMap::new();
-    for (k, v) in safe(s, ARP) {
-        // índice: ifIndex.a.b.c.d -> MAC en binario
-        let p: Vec<&str> = k.split('.').collect();
-        if let (5, Some(mac)) = (p.len(), mac_txt(&v.raw())) {
-            arp.insert(mac, p[1..].join("."));
-        }
-    }
+    // Tabla MAC: en los puertos sin vecino LLDP/CDP y con pocas MAC, un equipo por MAC
+    let (macs, arp) = mac_tables(s);
     for (ifi, ms) in &macs {
         if found.contains_key(ifi) || !names.contains_key(ifi) || ms.len() > MAX_MACS {
             continue;
@@ -612,6 +708,91 @@ pub fn topology(s: &mut Snmp) -> Vec<Map<String, Value>> {
         }
     }
     out
+}
+
+/// MAC en cualquier formato (aa:bb:…, aa-bb-…, aabb.ccdd.eeff, aabbccddeeff) -> aa:bb:cc:dd:ee:ff.
+pub fn norm_mac(s: &str) -> Option<String> {
+    let h: String = s.trim().chars().filter(|c| !matches!(c, ':' | '-' | '.')).collect();
+    if h.len() != 12 || !h.is_ascii() {
+        return None;
+    }
+    let b: Vec<u8> = (0..12).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16)).collect::<Result<_, _>>().ok()?;
+    mac_txt(&b)
+}
+
+/// El puerto de un switch donde está una MAC: el que tiene menos MACs detrás (en troncales y uplinks salen todas). (ifIndex, nº de MACs)
+fn access_port(macs: &IndexMap<String, BTreeSet<String>>, mac: &str) -> Option<(String, usize)> {
+    macs.iter().filter(|(_, m)| m.contains(mac)).map(|(i, m)| (i.clone(), m.len())).min_by_key(|x| x.1)
+}
+
+/// «¿Dónde está esta MAC o IP?»: en qué switch, puerto y rack, leyendo en el momento la tabla MAC de cada equipo SNMP de Hardware.
+/// Los aciertos van del puerto con menos MACs (el de acceso) al que más. La IP se pasa a MAC con la ARP de los switches o lo que contó Kitty.
+/// shortcut: lee los switches uno tras otro al preguntar; con decenas de switches tarda, y entonces convendría guardar las tablas en cada ronda.
+pub fn locate(what: &str) -> Result<Value> {
+    let what = what.trim();
+    let ip = what.parse::<std::net::IpAddr>().ok().map(|i| i.to_string());
+    let mac = norm_mac(what);
+    if ip.is_none() && mac.is_none() {
+        return bad("escribe una MAC (aa:bb:cc:dd:ee:ff) o una IP");
+    }
+    let srcs = q(&format!("{} WHERE s.kind NOT IN ('kitty', 'hikvision')", crate::monitor::SOURCES), p![])?;
+    if srcs.is_empty() {
+        return bad("no hay switches en Hardware: añade los switches con SNMP para poder buscar en su tabla MAC");
+    }
+    let (mut read, mut unread) = (vec![], vec![]);
+    for src in srcs.iter() {
+        let title = [src.s("label"), src.s("item_name"), src.s("host")].into_iter().find(|s| !s.is_empty()).unwrap_or("").to_string();
+        let Ok(mut s) = snmp_for(src) else {
+            unread.push(title);
+            continue;
+        };
+        let names = if_names(&mut s);
+        if names.is_empty() {
+            unread.push(title); // no contesta: no se pierde tiempo con el resto de tablas
+            continue;
+        }
+        let (macs, arp) = mac_tables(&mut s);
+        read.push((src, title, names, macs, arp));
+    }
+    // las MAC que buscar: la escrita, o las de esa IP según la ARP de los switches o según Kitty
+    let mut want: Vec<String> = mac.into_iter().collect();
+    if let Some(ip) = &ip {
+        want.extend(read.iter().flat_map(|r| r.4.iter()).filter(|(_, i)| *i == ip).map(|(m, _)| m.clone()));
+        for k in q("SELECT info FROM sources WHERE kind = 'kitty' AND info IS NOT NULL", p![])? {
+            let info: Value = serde_json::from_str(k.s("info")).unwrap_or_default();
+            if info["ips"].as_array().is_some_and(|a| a.iter().any(|x| x.as_str() == Some(ip))) {
+                want.extend(info["macs"].as_array().into_iter().flatten().filter_map(|m| m.as_str().and_then(norm_mac)));
+            }
+        }
+        want.sort();
+        want.dedup();
+    }
+    let ip = ip.or_else(|| read.iter().find_map(|r| want.first().and_then(|m| r.4.get(m)).cloned()));
+    let mut hits = vec![];
+    for (src, title, names, macs, _) in &read {
+        let me = src.i("item").filter(|x| *x != 0).or(q("SELECT id FROM items WHERE ip=? AND ip != '' LIMIT 1", p![src.s("host")])?.one().and_then(|r| r.i("id")));
+        let rack = match me {
+            Some(id) => q(
+                "SELECT m.id, m.name, json_extract(d.value, '$.u') AS u FROM maps m, json_each(m.data, '$.devices') d \
+                 WHERE json_extract(m.data, '$.type') = 'rack' AND json_extract(d.value, '$.item') = ? LIMIT 1",
+                p![id],
+            )?
+            .one(),
+            None => None,
+        };
+        for m in &want {
+            if let Some((ifi, n)) = access_port(macs, m) {
+                let port = names.get(&ifi).map(SV::text).unwrap_or(ifi);
+                hits.push(json!({"mac": m, "source": src["id"], "switch": title, "item": me, "port": port, "macs": n, "rack": rack}));
+            }
+        }
+    }
+    hits.sort_by_key(|h| h["macs"].as_u64());
+    let item = match &ip {
+        Some(ip) => q("SELECT id, name FROM items WHERE ip=? LIMIT 1", p![ip])?.one(),
+        None => None,
+    };
+    Ok(json!({"mac": want.first(), "ip": ip, "item": item, "hits": hits, "switches": read.len(), "unread": unread}))
 }
 
 const KIND_ICON: &[(&str, &str)] = &[
@@ -883,6 +1064,16 @@ mod posture_tests {
         assert_eq!(super::kitty_security(&i).0, "warn");
         assert!(super::kitty_patch_problem(&i).is_none() && super::kitty_security(&super::kitty_read("pc", &json!({})).1).0.is_empty());
     }
+
+    #[test]
+    fn sai_red_bateria_red() {
+        // (upsBatteryStatus, upsOutputSource) en cada lectura: red, corte, batería baja, vuelve la luz cargando, cargada
+        let pasos: Vec<String> = [(2, 3), (2, 5), (3, 5), (3, 3), (2, 3)].iter().map(|&(b, s)| super::alert_state("ok", &super::ups_probs(Some(b), Some(s)))).collect();
+        assert_eq!(pasos, ["ok", "warn:bateria", "warn:bateria-baja", "warn:baja", "ok"]);
+        // cada paso cambia el estado avisado: alert() avisa de todos; sin SAI, el estado queda igual
+        assert!(pasos.windows(2).all(|w| w[0] != w[1]));
+        assert_eq!(super::alert_state("warn", &["Disco 1: dañado".into()]), "warn");
+    }
 }
 
 pub fn kitty_events(new: &Value, prev: &Value) -> (Vec<Value>, Vec<String>) {
@@ -1026,6 +1217,34 @@ pub fn discover(hosts: &[String], community: &str) -> Result<Vec<Value>> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn localizar_mac_y_puerto_de_acceso() {
+        for m in ["AA:BB:CC:00:11:22", "aa-bb-cc-00-11-22", "aabb.cc00.1122", "aabbcc001122"] {
+            assert_eq!(norm_mac(m).as_deref(), Some("aa:bb:cc:00:11:22"));
+        }
+        for m in ["", "aa:bb:cc", "zzbbcc001122", "aabbcc0011223", "ñabbcc00112"] {
+            assert_eq!(norm_mac(m), None, "{m}");
+        }
+        let set = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        let mut macs = IndexMap::new();
+        macs.insert("49".to_string(), set(&["aa:bb:cc:00:11:22", "01:00:00:00:00:01", "01:00:00:00:00:02"])); // uplink
+        macs.insert("3".to_string(), set(&["aa:bb:cc:00:11:22"])); // puerto de acceso
+        macs.insert("4".to_string(), set(&["01:00:00:00:00:01"]));
+        assert_eq!(access_port(&macs, "aa:bb:cc:00:11:22"), Some(("3".into(), 1)));
+        assert_eq!(access_port(&macs, "01:00:00:00:00:02"), Some(("49".into(), 3)));
+        assert_eq!(access_port(&macs, "ff:ff:ff:ff:ff:ff"), None);
+    }
+
+    #[test]
+    fn supply_pct_valores_especiales() {
+        assert_eq!(supply_pct(200, 50), Some(25.0));
+        assert_eq!(supply_pct(100, 0), Some(0.0));
+        assert_eq!(supply_pct(100, 130), Some(100.0));
+        for (max, lvl) in [(100, -1), (100, -2), (100, -3), (-2, 40), (0, 0)] {
+            assert_eq!(supply_pct(max, lvl), None, "{max} {lvl}");
+        }
+    }
+
     struct FakeIf(HashMap<String, IndexMap<String, SV>>);
     impl Walk for FakeIf {
         fn walk(&mut self, oid: &str) -> Result<IndexMap<String, SV>> {
@@ -1058,15 +1277,30 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        lock(&IF_PREV).insert(99, [("1".into(), (t0 - 60.0, 1_000_000_000_000, 1_000_000_000_000, 0)), ("2".into(), (t0 - 60.0, 200, 100, 0))].into_iter().collect()); // Gi2: el contador bajó (reinicio)
+        lock(&IF_PREV).insert(99, [("1".into(), (t0 - 60.0, 1_000_000_000_000, 1_000_000_000_000, 0, Some(t0 - 360.0))), ("2".into(), (t0 - 60.0, 200, 100, 0, None))].into_iter().collect()); // Gi2: el contador bajó (reinicio)
         let (mut out, mut probs) = (vec![], vec![]);
         let ports = interfaces(&mut FakeIf(sw), Some(99), &mut out, &mut probs).unwrap();
         assert_eq!(ports.iter().map(|p| p.s("name")).collect::<Vec<_>>(), ["Gi1", "Gi2", "Gi4"]);
         assert!((ports[0]["rx"].as_f64().unwrap() - 1000.0).abs() < 2.0 && ports[0]["tx"] == 0.0, "{ports:?}");
         assert!(ports[1].get("rx").is_none()); // sin dato inventado; Gi4 caído no guarda tráfico
         assert_eq!(out.iter().map(|x| x.0.as_str()).collect::<BTreeSet<_>>(), ["err:Gi1", "rx:Gi1", "tx:Gi1"].into());
-        assert_eq!(probs, ["Gi1: al 100 % de su capacidad", "Gi4 (SRV): caído"]);
-        lock(&IF_PREV).insert(98, [("1".into(), (t0 - 1.0, (1i128 << 32) - 1000, 0, 0))].into_iter().collect());
+        assert_eq!(probs, ["Gi1: al 100 % de su capacidad desde hace 6 min", "Gi4 (SRV): caído"]);
+        assert_eq!(lock(&IF_PREV)[&99]["1"].4, Some(t0 - 360.0)); // sigue saturado desde entonces
+        // un minuto saturado, sin racha previa: aún no avisa, pero empieza a contar
+        lock(&IF_PREV).insert(97, [("1".into(), (t0 - 60.0, 0, 0, 0, None))].into_iter().collect());
+        let one: HashMap<String, IndexMap<String, SV>> = [
+            (ifo("type"), col(&[("1", Int(6))])),
+            (ifo("oper"), col(&[("1", Int(1))])),
+            (ifo("speed"), col(&[("1", Int(100))])),
+            (ifo("hin"), col(&[("1", Int(750_000_000))])),
+            (ifo("hout"), col(&[("1", Int(0))])),
+        ]
+        .into_iter()
+        .collect();
+        let mut probs = vec![];
+        interfaces(&mut FakeIf(one), Some(97), &mut vec![], &mut probs).unwrap();
+        assert!(probs.is_empty() && lock(&IF_PREV)[&97]["1"].4.is_some(), "{probs:?}");
+        lock(&IF_PREV).insert(98, [("1".into(), (t0 - 1.0, (1i128 << 32) - 1000, 0, 0, None))].into_iter().collect());
         let old: HashMap<String, IndexMap<String, SV>> = [
             (ifo("type"), col(&[("1", Int(6))])),
             (ifo("oper"), col(&[("1", Int(1))])),

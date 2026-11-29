@@ -2,6 +2,7 @@
 //! Las rutas son tablas (una por área, en su módulo): método, ruta, permiso y manejador. El permiso de cada una lo aplica
 //! un middleware (`guard`) antes de llegar al manejador; lo común a todas (CSRF, lo que se sirve en claro, cabeceras de
 //! seguridad) va en otro (`front`).
+mod estado;
 mod incidencias;
 mod inventario;
 mod kitty;
@@ -87,6 +88,7 @@ pub fn routes() -> Vec<Route> {
         incidencias::routes(),
         remoto::routes(),
         pcs::routes(),
+        estado::routes(),
         vec![
             // lo que no es ninguna de las anteriores: con sesión, «no existe»
             r("*", "/api", Perm::User, nothing),
@@ -751,6 +753,8 @@ mod tests {
         ("GET", "/api/subnets/{id}/ips", Perm::User),
         ("GET", "/api/subnets/{id}/scan", Perm::User),
         ("POST", "/api/subnets/{id}/scan", Perm::User),
+        ("GET", "/api/newips", Perm::User),
+        ("POST", "/api/newips/{id}/ignore", Perm::User),
         ("GET", "/api/apps", Perm::User),
         ("POST", "/api/apps", Perm::Admin),
         ("GET", "/api/apps/{id}", Perm::User),
@@ -776,7 +780,14 @@ mod tests {
         ("DELETE", "/api/sources/{id}", Perm::User),
         ("POST", "/api/sources/{id}/mute", Perm::User),
         ("POST", "/api/sources/{id}/topology", Perm::User),
+        ("GET", "/api/locate", Perm::User),
         ("POST", "/api/sources/test", Perm::User),
+        ("GET", "/api/sources/{id}/configs", Perm::User),
+        ("POST", "/api/sources/{id}/configs", Perm::User),
+        ("DELETE", "/api/sources/{id}/hostkey", Perm::User),
+        ("GET", "/api/configs/{id}", Perm::Admin),
+        ("GET", "/api/configs/{id}/diff", Perm::Admin),
+        ("GET", "/api/flows", Perm::User),
         ("GET", "/api/monitor", Perm::User),
         ("POST", "/api/monitor/test", Perm::User),
         ("GET", "/api/alerts", Perm::Admin),
@@ -794,6 +805,9 @@ mod tests {
         ("POST", "/api/discover", Perm::User),
         ("GET", "/api/latency", Perm::User),
         ("GET", "/api/sla", Perm::User),
+        ("GET", "/estado", Perm::Free),
+        ("GET", "/api/status-page", Perm::Admin),
+        ("PUT", "/api/status-page", Perm::Admin),
         ("GET", "/api/health", Perm::User),
         ("GET", "/api/health/ws", Perm::User),
         ("GET", "/api/metrics", Perm::User),

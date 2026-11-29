@@ -1,6 +1,6 @@
 // ── Vistas ──────────────────────────────────────────────
 const findPage = (pages, t) => pages.find(p => esc(p.title).toLowerCase() === t.toLowerCase()); // [[título]] llega escapado
-let logFilter = 'all';
+let logFilter = 'all', flowHours = 1;
 // Rebote de gelatina al soltar algo en su sitio (Dashboard y tableros)
 const squish = (el, origin = '50% 50%', k = 1) => { el.style.transformOrigin = origin; anim(el, [{transform: 'none'},
   {transform: `scale(${1 + .045 * k},${1 - .04 * k})`}, {transform: `scale(${1 - .03 * k},${1 + .03 * k})`}, {transform: `scale(${1 + .012 * k},${1 - .01 * k})`}, {transform: 'none'}],

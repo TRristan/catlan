@@ -176,6 +176,27 @@ Object.assign(views, {
           <td class="mono small" style="word-break:break-word">${esc(l.msg)}</td></tr>`).join('')}</tbody></table></div>`
         : empty('ul', 'Sin mensajes', 'Configura tus equipos para que manden syslog por UDP a este catlan (se activa en el servidor). Solo se guarda lo que llega desde la IP de un equipo del inventario.'));
   },
+  // Quién gasta el ancho de banda, por NetFlow, IPFIX o sFlow de los equipos de Hardware
+  async trafico() {
+    crumbs([['Tráfico']]);
+    const fmtB = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`;
+    const paint = async () => {
+      const t = await api('flows?hours=' + flowHours);
+      const tbl = (title, rows, label) => `<section class="card pad"><h3 class="card-t">${title}</h3>${rows.length ? `<table class="data-t"><tbody>${rows.map(r =>
+        `<tr><td>${label(r)}</td><td class="mono">${fmtB(r.bytes)} <span class="dim small">${t.total ? Math.round(100 * r.bytes / t.total) : 0} %</span></td></tr>`).join('')}</tbody></table>` : '<p class="muted small" style="margin:0">Nada en este tiempo.</p>'}</section>`;
+      const who = r => r.name ? `${esc(r.name)} <span class="dim small mono">${esc(r.ip)}</span>` : `<span class="mono">${esc(r.ip)}</span>`;
+      $('#fl-body').innerHTML = !t.on ? empty('pulse', 'Colector apagado', 'Arranca catlan con <span class="mono">CATLAN_FLOW_PORT=2055</span> (o 6343 para sFlow) y manda a ese puerto el NetFlow v5/v9, IPFIX o sFlow de tus routers y switches. Solo se acepta lo que llega desde la IP de un equipo dado de alta en Hardware.')
+        : !t.total ? empty('pulse', 'Sin tráfico todavía', `catlan escucha en UDP ${t.on}. Solo acepta lo que llega desde la IP de un equipo dado de alta en Hardware, y lo suma cada minuto.`)
+        : `<p class="small muted" style="margin:0 0 12px">${fmtB(t.total)} en total · se guardan 7 días</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
+          ${tbl('Quién envía', t.src, who)}${tbl('Quién recibe', t.dst, who)}${tbl('Aplicación', t.apps, r => esc(r.name))}</div>`;
+    };
+    app.innerHTML = head('Tráfico', 'Quién gasta el ancho de banda, según el NetFlow o sFlow de tus equipos', `<div class="seg" id="fl-rng">${[[1, '1 h'], [24, '24 h'], [168, '7 días']].map(([v, l]) =>
+      `<button data-v="${v}" class="${v === flowHours ? 'on' : ''}">${l}</button>`).join('')}</div>`) + '<div id="fl-body"></div>';
+    seg($('#fl-rng'));
+    $('#fl-rng').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; flowHours = +b.dataset.v;
+      $('#fl-rng').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); seg($('#fl-rng')); paint(); };
+    await paint();
+  },
   pcs() { return views.salud(null, true); },
   async salud(id, pc = false) {
     const items = await api('items');
@@ -183,6 +204,7 @@ Object.assign(views, {
       const [hs0, agents] = await Promise.all([api('health'), pc && ME.admin ? api('agents') : []]), q = qv();
       const hs = hs0.filter(h => (h.kind === 'kitty') === pc), bad = hs.filter(h => h.state === 'warn' || h.state === 'error').length;
       const top = (h, pre) => h.latest.filter(m => m.key.startsWith(pre)).sort((a, b) => b.value - a.value)[0];
+      const low = h => h.latest.filter(m => /^(sup|paper):/.test(m.key)).sort((a, b) => a.value - b.value)[0]; // impresoras
       const shown = hs.filter(h => [srcName(h), h.host, SRC_KIND[h.kind], h.info?.descr].join(' ').toLowerCase().includes(q));
       crumbs([[pc ? 'PCs (Kitty)' : 'Hardware']]);
       app.innerHTML = head(pc ? 'PCs (Kitty)' : 'Hardware', hs.length ? `${hs.length} ${pc ? (hs.length === 1 ? 'PC' : 'PCs') : hs.length === 1 ? 'equipo' : 'equipos'} · ${bad ? `${bad} con avisos` : 'todo en orden'}`
@@ -192,7 +214,7 @@ Object.assign(views, {
         + (shown.length ? `<div class="grid hgrid stagger">${shown.map((h, i) => { const t = top(h, 'temp:'), d = top(h, 'disk:'), c = h.latest.find(m => m.key === 'cpu'), m = h.latest.find(x => x.key === 'mem'), kit = h.kind === 'kitty';
             return `<a class="src-card ${h.state || ''}" style="--i:${Math.min(i, 14)}" href="#/salud/${h.id}">
               <header><span class="mdot ${h.state === 'ok' ? 'up' : h.state ? 'down' : ''}"></span><b>${esc(srcName(h))}</b><small>${esc(kit ? osShort(h.info?.descr) : SRC_KIND[h.kind] || h.kind)}</small>${kit ? secPill(h.info) : ''}</header>
-              <div class="kpis">${kit ? kpi('Memoria', m ? fmtV(m.value, '%') : '—', h.info?.mem_total ? 'de ' + gb(h.info.mem_total) : '') : kpi('Temp. máx.', t ? fmtV(t.value, '°C') : '—', t?.label, t?.value > h.temp_max)}${kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label, d?.value > h.disk_max)}${kpi('CPU', c ? fmtV(c.value, '%') : '—')}</div>
+              <div class="kpis">${h.kind === 'sai' ? upsKpis(h) : `${kit ? kpi('Memoria', m ? fmtV(m.value, '%') : '—', h.info?.mem_total ? 'de ' + gb(h.info.mem_total) : '') : low(h) ? kpi('Lo que menos queda', fmtV(low(h).value, '%'), low(h).label, low(h).value < 10) : kpi('Temp. máx.', t ? fmtV(t.value, '°C') : '—', t?.label, t?.value > h.temp_max)}${kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label, d?.value > h.disk_max)}${kpi('CPU', c ? fmtV(c.value, '%') : '—')}`}</div>
               ${h.state === 'error' ? `<p class="hc-err">${ui('alert', 14)}${esc(h.error)}</p>`
                 : h.problems.length ? `<ul class="probs">${h.problems.slice(0, 3).map(p => `<li>${ui('alert', 14)}${esc(p)}</li>`).join('')}${h.problems.length > 3 ? `<li class="dim">y ${h.problems.length - 3} más</li>` : ''}</ul>`
                 : h.state === 'ok' ? `<p class="hc-ok">${ui('check', 14)}Todo en orden</p>` : '<p class="dim small" style="margin:0">Leyendo por primera vez…</p>'}
@@ -213,11 +235,13 @@ Object.assign(views, {
       if (h.kind === 'kitty') navOn('pcs');
       const lat = k => h.latest.filter(m => m.key.startsWith(k)), top = k => [...lat(k)].sort((a, b) => b.value - a.value)[0];
       const t = top('temp:'), d = top('disk:'), c = lat('cpu')[0], m = lat('mem')[0];
-      const kit = h.kind === 'kitty', inf = h.info || {};
+      const kit = h.kind === 'kitty', ups = h.kind === 'sai', inf = h.info || {};
+      const sups = h.latest.filter(m => /^(sup|paper):/.test(m.key));
       $('#h-sub').innerHTML = `${esc(kit ? inf.descr || 'Kitty' : SRC_KIND[h.kind] || h.kind)} · <span class="mono">${esc(h.host)}</span>${inf.uptime ? ` · encendido hace ${esc(upTxt(inf.uptime))}` : ''}${h.last ? ` · ${kit ? 'enviado' : 'leído'} ${esc(ago(h.last))}` : ''}${isMuted(h) || isPlanned(h) ? ` · <span class="muted-pill">${ui('bell', 12)}${esc(muteTxt(h))}</span>` : ''}`;
       $('#h-state').innerHTML = h.state === 'error' ? `<div class="banner bad">${ui('alert', 16)}<span>${esc(h.error)}</span></div>`
         : h.problems.length ? `<div class="banner warn">${ui('alert', 16)}<ul>${h.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : '';
-      $('#kpis').innerHTML = (kit ? kpi('Encendido', inf.uptime ? upTxt(inf.uptime) : '—', inf.uptime && h.last ? 'desde ' + new Date(date(h.last) - inf.uptime * 1000).toLocaleString() : '') : kpi('Temperatura máxima', t ? fmtV(t.value, '°C') : '—', t?.label || 'sin sensores', t?.value > h.temp_max))
+      $('#kpis').innerHTML = ups ? upsKpis(h) + kpi('Avisos', h.problems.length || (h.state === 'error' ? 1 : 0), h.state === 'ok' ? 'todo en orden' : '', h.state === 'warn' || h.state === 'error')
+        : (kit ? kpi('Encendido', inf.uptime ? upTxt(inf.uptime) : '—', inf.uptime && h.last ? 'desde ' + new Date(date(h.last) - inf.uptime * 1000).toLocaleString() : '') : kpi('Temperatura máxima', t ? fmtV(t.value, '°C') : '—', t?.label || 'sin sensores', t?.value > h.temp_max))
         + kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label || 'sin discos', d?.value > h.disk_max)
         + kpi('CPU', c ? fmtV(c.value, '%') : '—') + kpi('Memoria', m ? fmtV(m.value, '%') : '—')
         + kpi('Avisos', h.problems.length || (h.state === 'error' ? 1 : 0), h.state === 'ok' ? 'todo en orden' : '', h.state === 'warn' || h.state === 'error');
@@ -225,7 +249,11 @@ Object.assign(views, {
       const pick = pre => Object.entries(ms).filter(([k]) => k.startsWith(pre)).map(([k, v]) => ({key: k, ...v})).sort((a, b) => (b.points.at(-1)?.[1] ?? 0) - (a.points.at(-1)?.[1] ?? 0));
       const cap = (list, what) => [list.slice(0, 8), list.length > 8 ? `${list.length - 8} ${what} más en «Ver datos».` : ''];
       const [temps, tMore] = cap(pick('temp:'), 'sensores'), [dh, dMore] = cap(pick('disk:'), 'discos'), fans = pick('fan:').slice(0, 8);
-      $('#temp-card').hidden = kit;
+      $('#temp-card').hidden = kit || ups;
+      $('#disk-card').hidden = ups;
+      $('#cpu-t').textContent = ups ? 'Batería y carga de salida' : 'CPU y memoria';
+      $('#sup-card').hidden = !sups.length;
+      if (sups.length) supplyBars($('#c-sup'), sups);
       $('#kit-card').hidden = !kit;
       if (kit) $('#kit-info').innerHTML = `<table class="data-t"><tbody>${[['Sistema', inf.descr], ['Modelo', inf.model], ['Procesador', inf.cpu && `${inf.cpu}${inf.cores ? ` · ${inf.cores} hilos` : ''}`],
           ['Memoria', inf.mem_total && gb(inf.mem_total)], ['Discos', (inf.disks || []).map(x => `${x.name} ${gb(x.free)} libres de ${gb(x.total)}`).join(' · ')],
@@ -243,7 +271,8 @@ Object.assign(views, {
       lineChart($('#c-temp'), temps, {unit: '°C', limit: h.temp_max, title: 'Temperatura', more: tMore, empty: 'Este equipo no informa de temperaturas.'});
       diskBars($('#c-disk'), lat('disk:').sort((a, b) => b.value - a.value), h.disk_max);
       lineChart($('#c-disk-h'), dh, {unit: '%', lo: 0, hi: 100, limit: h.disk_max, h: 170, title: 'Ocupación de discos en el tiempo', more: dMore, empty: ''});
-      lineChart($('#c-cpu'), ['cpu', 'mem'].filter(k => ms[k]).map(k => ({key: k, ...ms[k]})), {unit: '%', lo: 0, hi: 100, title: 'CPU y memoria', empty: 'Este equipo no informa de CPU ni memoria.'});
+      if (ups) lineChart($('#c-cpu'), [...pick('bat'), ...pick('carga:')], {unit: '%', lo: 0, hi: 100, title: 'Batería y carga de salida', empty: 'El SAI aún no ha dado su batería ni su carga.'});
+      else lineChart($('#c-cpu'), ['cpu', 'mem'].filter(k => ms[k]).map(k => ({key: k, ...ms[k]})), {unit: '%', lo: 0, hi: 100, title: 'CPU y memoria', empty: 'Este equipo no informa de CPU ni memoria.'});
       $('#fan-card').hidden = !fans.length;
       if (fans.length) lineChart($('#c-fan'), fans, {unit: 'rpm', lo: 0, title: 'Ventiladores'});
       // Interfaces: tabla de puertos y, del elegido, su tráfico en el tiempo
@@ -275,7 +304,7 @@ Object.assign(views, {
         $('#if-table').onkeydown = e => e.key === 'Enter' && e.target.matches('tr[data-n]') && e.target.click();
       }
       $('#h-data').innerHTML = h.latest.length ? `<table class="data-t"><thead><tr><th>Lectura</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>${h.latest.map(x =>
-        `<tr><td>${esc(x.label)}</td><td class="dim">${({temp: 'Temperatura', disk: 'Disco', fan: 'Ventilador', cpu: 'CPU', mem: 'Memoria', rx: 'Entrada', tx: 'Salida', err: 'Errores'})[x.key.split(':')[0]] || ''}</td><td>${esc(fmtV(x.value, x.unit))}</td></tr>`).join('')}</tbody></table>`
+        `<tr><td>${esc(x.label)}</td><td class="dim">${({temp: 'Temperatura', disk: 'Disco', fan: 'Ventilador', cpu: 'CPU', mem: 'Memoria', rx: 'Entrada', tx: 'Salida', err: 'Errores', bat: 'Batería', autonomia: 'Autonomía', carga: 'Carga', sup: 'Consumible', paper: 'Papel'})[x.key.split(':')[0]] || ''}</td><td>${esc(fmtV(x.value, x.unit))}</td></tr>`).join('')}</tbody></table>`
         : '<p class="muted small">Sin lecturas todavía.</p>';
     };
     app.innerHTML = head(`<span id="h-name"></span>`, '<span id="h-sub"></span>', `<div class="seg" id="rng">${[[6, '6 h'], [24, '24 h'], [168, '7 días'], [720, '30 días'], [2160, '90 días']].map(([v, t]) =>
@@ -285,14 +314,41 @@ Object.assign(views, {
         <p class="dim small" style="margin:8px 0 0">Lo envía Kitty. Solo lo justo para ver fallos: nada de usuarios ni archivos.</p></section>
       <section class="card pad" id="app-card" hidden style="margin-bottom:16px"><h3 class="card-t">Programas <span class="dim small" style="font-weight:400">· los que IT instala y mantiene al día en los PCs (<a href="#/apps">PCs → Programas</a>)</span></h3><div id="app-list"></div></section>
       <section class="card pad" id="ev-card" hidden style="margin-bottom:16px"><h3 class="card-t">Visor de eventos <span class="dim small" style="font-weight:400">· críticos y errores de los últimos 7 días</span></h3><div id="ev-list"></div></section>
+      <section class="card pad" id="sup-card" hidden style="margin-bottom:16px"><h3 class="card-t">Tóner y papel <span class="dim small" style="font-weight:400">· avisa al bajar del 10 %</span></h3><div id="c-sup"></div></section>
       <div class="charts stagger"><section class="card pad" style="--i:0" id="temp-card"><h3 class="card-t">Temperatura</h3><div id="c-temp"></div></section>
-        <section class="card pad" style="--i:1"><h3 class="card-t">Ocupación de discos</h3><div id="c-disk"></div><div id="c-disk-h" class="mt"></div></section>
-        <section class="card pad" style="--i:2"><h3 class="card-t">CPU y memoria</h3><div id="c-cpu"></div></section>
+        <section class="card pad" style="--i:1" id="disk-card"><h3 class="card-t">Ocupación de discos</h3><div id="c-disk"></div><div id="c-disk-h" class="mt"></div></section>
+        <section class="card pad" style="--i:2"><h3 class="card-t" id="cpu-t">CPU y memoria</h3><div id="c-cpu"></div></section>
         <section class="card pad" id="fan-card" hidden><h3 class="card-t">Ventiladores</h3><div id="c-fan"></div></section></div>
       <section class="card pad mt" id="if-card" hidden><h3 class="card-t">Interfaces <span class="dim small" id="if-sum" style="font-weight:400"></span></h3>
         <p class="small muted" style="margin:0 0 8px">Tráfico de <b id="if-sel"></b> · elige otro puerto en la tabla</p><div id="if-chart"></div><div id="if-table" class="mt"></div></section>
+      <section class="card pad mt" id="cfg-card" hidden><h3 class="card-t">Configuración <span class="dim small" id="cfg-sum" style="font-weight:400"></span></h3><div id="cfg-body"></div></section>
       <div class="card pad mt">${collapsible('Ver datos de la última lectura', '<div id="h-data"></div>')}</div>`;
     await paint();
+    // Copias de la configuración por SSH: se pintan aparte, no cambian con cada lectura de Salud
+    const cfgPaint = async () => {
+      const card = $('#cfg-card'); if (!card || (card.hidden = !CFG_KINDS.includes(h.kind))) return;
+      const c = await api(`sources/${h.id}/configs`), v = c.versions;
+      $('#cfg-sum').textContent = c.on ? `· una copia al día por SSH${c.last ? ' · la última, ' + ago(c.last) : ''}` : '';
+      if (!c.on) { $('#cfg-body').innerHTML = '<p class="muted small" style="margin:0">Pon un usuario SSH en <b>Editar</b> y catlan guardará su configuración cada día, con los cambios entre versiones y un aviso si cambia.</p>'; return; }
+      $('#cfg-body').innerHTML = `${c.error ? `<div class="banner bad">${ui('alert', 16)}<span>${esc(c.error)}</span></div>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm" id="cfg-now">${ui('copy', 16)}Copiar ahora</button>${c.error?.includes('ha cambiado') ? '<button class="btn ghost sm" id="cfg-forget">Olvidar la clave SSH guardada</button>' : ''}</div>
+        ${v.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Versión</th><th>Líneas</th><th></th></tr></thead><tbody>${v.map((x, i) =>
+          `<tr><td>${esc(when(x.ts))}${i === 0 ? ' <span class="dim small">· la actual</span>' : ''}</td><td class="mono">${x.lines}</td>
+            <td style="text-align:right;white-space:nowrap">${ME.admin ? `<button class="btn ghost sm" data-diff="${x.id}">${i === v.length - 1 ? 'Ver' : 'Ver cambios'}</button> <a class="btn ghost sm" href="/api/configs/${x.id}" download>Descargar</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+          : '<p class="muted small" style="margin:0">Todavía no hay ninguna copia.</p>'}
+        <p class="dim small" style="margin:8px 0 0">Solo se guarda una versión nueva cuando algo cambia.${ME.admin ? '' : ' Ver y descargar las copias es cosa de los administradores: llevan contraseñas del equipo.'}${c.key ? ` Clave del equipo: <span class="mono">${esc(c.key)}</span>` : ''}</p>`;
+      $('#cfg-now').onclick = async () => {
+        toast('Copiando la configuración…');
+        try { const r = await api(`sources/${h.id}/configs`, 'POST'); toast(r.new ? 'Versión nueva guardada' : 'Sin cambios desde la última copia'); } catch {} // el aviso con el motivo ya sale
+        cfgPaint();
+      };
+      if ($('#cfg-forget')) $('#cfg-forget').onclick = async () => {
+        if (!await ask('¿Olvidar la clave SSH?', 'Hazlo solo si has cambiado o reinstalado el equipo. La próxima copia aceptará la clave que presente y la fijará otra vez.', 'Olvidar')) return;
+        await api(`sources/${h.id}/hostkey`, 'DELETE'); toast('Clave olvidada'); cfgPaint();
+      };
+      $('#cfg-body').querySelectorAll('[data-diff]').forEach(b => b.onclick = () => cfgDiff(+b.dataset.diff));
+    };
+    cfgPaint();
     $('#h-name').textContent = srcName(h);
     seg($('#rng'));
     $('#rng').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; hours = healthRange = +b.dataset.v;

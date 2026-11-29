@@ -35,6 +35,7 @@ const WIPE: &[&str] = &[
     "expiries",
     "syslog",
     "subnets",
+    "newips",
     "tasks",
     "apps",
     "software",
@@ -42,6 +43,7 @@ const WIPE: &[&str] = &[
     "files",
     "scripts",
     "runs",
+    "flows",
 ];
 
 pub fn routes() -> Vec<Route> {

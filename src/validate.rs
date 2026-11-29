@@ -99,7 +99,10 @@ pub fn check_source(d: &Row, new: bool) -> Result<()> {
             return bad("los umbrales deben ser números entre 1 y 200");
         }
     }
-    for k in ["community", "user", "pass", "label", "priv_pass"] {
+    if d.get("ssh_port").is_some_and(|p| !int_in(p, 1, 65535)) {
+        return bad("puerto SSH no válido");
+    }
+    for k in ["community", "user", "pass", "label", "priv_pass", "ssh_user", "ssh_pass"] {
         if d.get(k).is_some_and(|v| !v.as_str().is_some_and(|s| s.chars().count() <= 200)) {
             return bad(format!("{k} no válido"));
         }
@@ -233,6 +236,9 @@ pub fn check_incident(d: &Row, rid: Option<i64>) -> Result<()> {
     }
     if d.get("status").is_some_and(|s| !s.as_str().is_some_and(|s| INC_STATUS.contains(&s))) || d.get("priority").is_some_and(|s| !s.as_str().is_some_and(|s| INC_PRIO.contains(&s))) {
         return bad("estado o prioridad no válidos");
+    }
+    if d.get("status_page").is_some_and(|v| !v.is_boolean()) {
+        return bad("status_page: true o false");
     }
     for (k, table, what) in [("assignee", "users", "la persona"), ("grp", "groups", "el grupo"), ("item", "items", "el equipo"), ("parent", "incidents", "la incidencia padre")] {
         if let Some(v) = d.get(k).filter(|v| !v.is_null())

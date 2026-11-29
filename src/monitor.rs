@@ -479,7 +479,9 @@ fn alert(table: &str, row: &Row, state: Option<&str>, good: &str, subject: &str,
         return Ok(());
     }
     q(&format!("UPDATE {table} SET alerted=? WHERE id=?"), p![state, &row["id"]])?;
-    if !(alerted.is_none() && state == good) {
+    // con un aviso por línea (impresoras), solo es noticia la línea que no estaba
+    let before: HashSet<&str> = alerted.map(|a| a.lines().collect()).unwrap_or_default();
+    if !(alerted.is_none() && state == good) && state.lines().any(|l| !before.contains(l)) {
         // el primer «va bien» no es noticia
         notify(subject, &format!("{text}\n\n-- catlan"));
     }
@@ -717,6 +719,20 @@ fn monitor_round(pool: &Pool, n: u64) -> Result<()> {
         rollup()?;
         warranties()?;
         daily_backup()?;
+        // una red del IPAM por vuelta de 10 min y cada una como mucho cada hora: los barridos no se solapan
+        if let Some(net) = q("SELECT * FROM subnets WHERE swept IS NULL OR swept <= datetime('now', '-1 hour') ORDER BY swept", p![])?
+            .into_iter()
+            .find(|r| parse_net(r.s("cidr")).is_ok_and(|n| n.num_addresses() <= 1024))
+        {
+            q("UPDATE subnets SET swept=CURRENT_TIMESTAMP WHERE id=?", p![&net["id"]])?;
+            pool.submit(move || guarded("barrido", || sweep(&net)));
+        }
+        for src in crate::configs::due()? {
+            q("UPDATE sources SET cfg_last=CURRENT_TIMESTAMP WHERE id=?", p![&src["id"]])?; // marcado antes: no se lanza dos veces
+            pool.submit(move || {
+                let _ = crate::configs::backup(&src); // el error queda en el equipo (y avisa la primera vez)
+            });
+        }
     }
     if n.is_multiple_of(1800) {
         // en bruto, unos días; lo de antes ya está resumido por horas (días: Opciones → Salud de catlan)
@@ -725,6 +741,7 @@ fn monitor_round(pool: &Pool, n: u64) -> Result<()> {
         q("DELETE FROM pings WHERE ts < datetime('now', ?)", p![format!("-{} days", d("raw"))])?;
         q("DELETE FROM metrics WHERE ts < datetime('now', ?)", p![format!("-{} days", d("raw"))])?;
         q("DELETE FROM syslog WHERE ts < datetime('now', ?)", p![format!("-{} days", d("syslog"))])?;
+        q("DELETE FROM flows WHERE ts < datetime('now', ?)", p![format!("-{} days", crate::flows::KEEP_DAYS)])?;
         q("DELETE FROM pings_h WHERE hour < datetime('now', ?)", p![format!("-{} days", d("hours"))])?;
         q("DELETE FROM metrics_h WHERE hour < datetime('now', ?)", p![format!("-{} days", d("hours"))])?;
         lock(writer()).execute_batch("PRAGMA optimize")?; // tras borrar mucho, que SQLite revise sus estadísticas
@@ -926,7 +943,7 @@ pub fn system_health() -> Result<Value> {
 }
 
 /// Nunca salen por la API ni al historial.
-pub const SECRET: [&str; 3] = ["community", "pass", "priv_pass"];
+pub const SECRET: [&str; 4] = ["community", "pass", "priv_pass", "ssh_pass"];
 
 pub fn health() -> Result<Value> {
     let agents: HashMap<i64, Value> = q("SELECT source, id FROM agents WHERE source IS NOT NULL", p![])?.into_iter().filter_map(|r| Some((r.i("source")?, r["id"].clone()))).collect();
@@ -1020,12 +1037,18 @@ pub fn save_health(src: &Row, out: &[M], probs: &[String], info: Option<&Map<Str
     let name = [src.s("label"), src.s("item_name"), src.s("host")].into_iter().find(|s| !s.is_empty()).unwrap_or("");
     let host = src.s("host");
     let list: Vec<String> = if probs.is_empty() { err.map(String::from).into_iter().collect() } else { probs.to_vec() };
-    let (subject, text) = if state == "ok" {
+    let akey = crate::health::alert_state(state, probs);
+    let (mut subject, text) = if state == "ok" {
         (format!("catlan: {name} vuelve a estar bien"), format!("{name} ({host}) ya no tiene avisos."))
     } else {
         (format!("catlan: {name}: {}", list.first().cloned().unwrap_or_default()), format!("{name} ({host}):\n\n{}", list.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")))
     };
-    alert("sources", src, Some(state), "ok", &subject, &text)
+    if src.s("alerted").starts_with("warn:bateria") && !akey.starts_with("warn:bateria") && err.is_none() {
+        subject = format!("catlan: {name}: vuelve la luz, el SAI ya no tira de batería");
+    }
+    // impresoras: un aviso por consumible que baja (hasta que se recupere), no uno por equipo
+    let key = if state == "warn" && src.s("kind") == "printer" { format!("warn\n{}", probs.join("\n")) } else { akey };
+    alert("sources", src, Some(&key), "ok", &subject, &text)
 }
 
 fn gather(src: &Row) -> Result<()> {
@@ -1173,6 +1196,51 @@ pub fn ipam(row: &Row) -> Result<Value> {
     Ok(out.into())
 }
 
+/// Las IPs que responden y nadie conoce: ni el inventario, ni el monitor, ni Hardware, ni avisadas antes.
+pub fn unknown_ips(alive: &[String]) -> Result<Vec<String>> {
+    let known: HashSet<String> =
+        q("SELECT ip AS h FROM items UNION SELECT host FROM checks UNION SELECT host FROM sources UNION SELECT ip FROM newips", p![])?.into_iter().map(|r| r.s("h").trim().to_string()).collect();
+    Ok(alive.iter().filter(|ip| !known.contains(*ip)).cloned().collect())
+}
+
+/// Barrido suave de una red del IPAM (solo ping, 8 a la vez): avisa una sola vez de cada IP nueva que responde.
+fn sweep(net: &Row) -> Result<()> {
+    let Ok(n) = parse_net(net.s("cidr")) else { return Ok(()) };
+    let hosts: Vec<String> = n.hosts().map(|h| Ipv4Addr::from(h).to_string()).collect();
+    let ups = crate::util::par_map(&hosts, 8, |h| ping(h).0);
+    let alive: Vec<String> = hosts.into_iter().zip(ups).filter(|(_, up)| *up).map(|(h, _)| h).collect();
+    let new = unknown_ips(&alive)?;
+    q("UPDATE newips SET last=CURRENT_TIMESTAMP WHERE ip IN (SELECT value FROM json_each(?))", p![json!(alive).to_string()])?;
+    for ip in &new {
+        q("INSERT OR IGNORE INTO newips(ip, subnet) VALUES(?, ?)", p![ip, &net["id"]])?; // recordada: no vuelve a avisar
+    }
+    if !new.is_empty() && !channels().is_empty() {
+        let name = if net.s("name").is_empty() { net.s("cidr") } else { net.s("name") };
+        let mut lines: Vec<String> = new.iter().take(50).map(|ip| format!("- {ip}")).collect();
+        if new.len() > 50 {
+            lines.push(format!("… y {} más", new.len() - 50));
+        }
+        let what = if new.len() == 1 { "1 equipo nuevo".to_string() } else { format!("{} equipos nuevos", new.len()) };
+        notify(
+            &format!("catlan: {what} en {name}"),
+            &format!(
+                "Responden en {} sin estar en el inventario:
+{}
+
+Dalos de alta o ignóralos en Redes.
+
+-- catlan",
+                net.s("cidr"),
+                lines.join(
+                    "
+"
+                )
+            ),
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1249,6 +1317,23 @@ mod tests {
         assert!(warranties_due().unwrap().is_none());
         assert!(t.contains("caduca-hoy: hoy") && t.contains("caduca-en-30: el ") && !t.contains("caduca-en-31"), "{t}");
         assert!(t.contains("midominio.es: el ") && t.contains("(dominio)") && !t.contains("Office"), "{t}");
+    }
+
+    #[test]
+    fn equipos_nuevos_una_sola_vez() {
+        test_init();
+        q("INSERT INTO items(name, ip) VALUES('conocido', '127.0.9.1')", p![]).unwrap();
+        q("INSERT INTO checks(host) VALUES('127.0.9.2')", p![]).unwrap();
+        let net = q("SELECT * FROM subnets WHERE id = ?", p![q("INSERT INTO subnets(cidr) VALUES('127.0.9.0/30')", p![]).unwrap().lastrowid]).unwrap().one().unwrap();
+        let hosts: Vec<String> = parse_net(net.s("cidr")).ok().unwrap().hosts().map(|h| Ipv4Addr::from(h).to_string()).collect();
+        assert_eq!(hosts, ["127.0.9.1", "127.0.9.2"]);
+        assert_eq!(unknown_ips(&[hosts[0].clone(), hosts[1].clone(), "127.0.9.3".into()]).unwrap(), ["127.0.9.3"]);
+        sweep(&net).unwrap(); // en el lazo local responden: las dos son conocidas, ninguna nueva
+        assert!(q("SELECT 1 FROM newips WHERE ip LIKE '127.0.9.%'", p![]).unwrap().is_empty());
+        q("DELETE FROM checks WHERE host='127.0.9.2'", p![]).unwrap();
+        sweep(&net).unwrap();
+        assert_eq!(val("SELECT subnet FROM newips WHERE ip='127.0.9.2'", p![]).unwrap(), net["id"]);
+        assert!(unknown_ips(&["127.0.9.2".into()]).unwrap().is_empty()); // ya avisada
     }
 
     #[test]
