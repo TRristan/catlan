@@ -192,7 +192,7 @@ Object.assign(views, {
         + (shown.length ? `<div class="grid hgrid stagger">${shown.map((h, i) => { const t = top(h, 'temp:'), d = top(h, 'disk:'), c = h.latest.find(m => m.key === 'cpu'), m = h.latest.find(x => x.key === 'mem'), kit = h.kind === 'kitty';
             return `<a class="src-card ${h.state || ''}" style="--i:${Math.min(i, 14)}" href="#/salud/${h.id}">
               <header><span class="mdot ${h.state === 'ok' ? 'up' : h.state ? 'down' : ''}"></span><b>${esc(srcName(h))}</b><small>${esc(kit ? osShort(h.info?.descr) : SRC_KIND[h.kind] || h.kind)}</small>${kit ? secPill(h.info) : ''}</header>
-              <div class="kpis">${kit ? kpi('Memoria', m ? fmtV(m.value, '%') : '—', h.info?.mem_total ? 'de ' + gb(h.info.mem_total) : '') : kpi('Temp. máx.', t ? fmtV(t.value, '°C') : '—', t?.label, t?.value > h.temp_max)}${kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label, d?.value > h.disk_max)}${kpi('CPU', c ? fmtV(c.value, '%') : '—')}</div>
+              <div class="kpis">${h.kind === 'sai' ? upsKpis(h) : `${kit ? kpi('Memoria', m ? fmtV(m.value, '%') : '—', h.info?.mem_total ? 'de ' + gb(h.info.mem_total) : '') : kpi('Temp. máx.', t ? fmtV(t.value, '°C') : '—', t?.label, t?.value > h.temp_max)}${kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label, d?.value > h.disk_max)}${kpi('CPU', c ? fmtV(c.value, '%') : '—')}`}</div>
               ${h.state === 'error' ? `<p class="hc-err">${ui('alert', 14)}${esc(h.error)}</p>`
                 : h.problems.length ? `<ul class="probs">${h.problems.slice(0, 3).map(p => `<li>${ui('alert', 14)}${esc(p)}</li>`).join('')}${h.problems.length > 3 ? `<li class="dim">y ${h.problems.length - 3} más</li>` : ''}</ul>`
                 : h.state === 'ok' ? `<p class="hc-ok">${ui('check', 14)}Todo en orden</p>` : '<p class="dim small" style="margin:0">Leyendo por primera vez…</p>'}
@@ -213,11 +213,12 @@ Object.assign(views, {
       if (h.kind === 'kitty') navOn('pcs');
       const lat = k => h.latest.filter(m => m.key.startsWith(k)), top = k => [...lat(k)].sort((a, b) => b.value - a.value)[0];
       const t = top('temp:'), d = top('disk:'), c = lat('cpu')[0], m = lat('mem')[0];
-      const kit = h.kind === 'kitty', inf = h.info || {};
+      const kit = h.kind === 'kitty', ups = h.kind === 'sai', inf = h.info || {};
       $('#h-sub').innerHTML = `${esc(kit ? inf.descr || 'Kitty' : SRC_KIND[h.kind] || h.kind)} · <span class="mono">${esc(h.host)}</span>${inf.uptime ? ` · encendido hace ${esc(upTxt(inf.uptime))}` : ''}${h.last ? ` · ${kit ? 'enviado' : 'leído'} ${esc(ago(h.last))}` : ''}${isMuted(h) || isPlanned(h) ? ` · <span class="muted-pill">${ui('bell', 12)}${esc(muteTxt(h))}</span>` : ''}`;
       $('#h-state').innerHTML = h.state === 'error' ? `<div class="banner bad">${ui('alert', 16)}<span>${esc(h.error)}</span></div>`
         : h.problems.length ? `<div class="banner warn">${ui('alert', 16)}<ul>${h.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : '';
-      $('#kpis').innerHTML = (kit ? kpi('Encendido', inf.uptime ? upTxt(inf.uptime) : '—', inf.uptime && h.last ? 'desde ' + new Date(date(h.last) - inf.uptime * 1000).toLocaleString() : '') : kpi('Temperatura máxima', t ? fmtV(t.value, '°C') : '—', t?.label || 'sin sensores', t?.value > h.temp_max))
+      $('#kpis').innerHTML = ups ? upsKpis(h) + kpi('Avisos', h.problems.length || (h.state === 'error' ? 1 : 0), h.state === 'ok' ? 'todo en orden' : '', h.state === 'warn' || h.state === 'error')
+        : (kit ? kpi('Encendido', inf.uptime ? upTxt(inf.uptime) : '—', inf.uptime && h.last ? 'desde ' + new Date(date(h.last) - inf.uptime * 1000).toLocaleString() : '') : kpi('Temperatura máxima', t ? fmtV(t.value, '°C') : '—', t?.label || 'sin sensores', t?.value > h.temp_max))
         + kpi('Disco más lleno', d ? fmtV(d.value, '%') : '—', d?.label || 'sin discos', d?.value > h.disk_max)
         + kpi('CPU', c ? fmtV(c.value, '%') : '—') + kpi('Memoria', m ? fmtV(m.value, '%') : '—')
         + kpi('Avisos', h.problems.length || (h.state === 'error' ? 1 : 0), h.state === 'ok' ? 'todo en orden' : '', h.state === 'warn' || h.state === 'error');
@@ -225,7 +226,9 @@ Object.assign(views, {
       const pick = pre => Object.entries(ms).filter(([k]) => k.startsWith(pre)).map(([k, v]) => ({key: k, ...v})).sort((a, b) => (b.points.at(-1)?.[1] ?? 0) - (a.points.at(-1)?.[1] ?? 0));
       const cap = (list, what) => [list.slice(0, 8), list.length > 8 ? `${list.length - 8} ${what} más en «Ver datos».` : ''];
       const [temps, tMore] = cap(pick('temp:'), 'sensores'), [dh, dMore] = cap(pick('disk:'), 'discos'), fans = pick('fan:').slice(0, 8);
-      $('#temp-card').hidden = kit;
+      $('#temp-card').hidden = kit || ups;
+      $('#disk-card').hidden = ups;
+      $('#cpu-t').textContent = ups ? 'Batería y carga de salida' : 'CPU y memoria';
       $('#kit-card').hidden = !kit;
       if (kit) $('#kit-info').innerHTML = `<table class="data-t"><tbody>${[['Sistema', inf.descr], ['Modelo', inf.model], ['Procesador', inf.cpu && `${inf.cpu}${inf.cores ? ` · ${inf.cores} hilos` : ''}`],
           ['Memoria', inf.mem_total && gb(inf.mem_total)], ['Discos', (inf.disks || []).map(x => `${x.name} ${gb(x.free)} libres de ${gb(x.total)}`).join(' · ')],
@@ -243,7 +246,8 @@ Object.assign(views, {
       lineChart($('#c-temp'), temps, {unit: '°C', limit: h.temp_max, title: 'Temperatura', more: tMore, empty: 'Este equipo no informa de temperaturas.'});
       diskBars($('#c-disk'), lat('disk:').sort((a, b) => b.value - a.value), h.disk_max);
       lineChart($('#c-disk-h'), dh, {unit: '%', lo: 0, hi: 100, limit: h.disk_max, h: 170, title: 'Ocupación de discos en el tiempo', more: dMore, empty: ''});
-      lineChart($('#c-cpu'), ['cpu', 'mem'].filter(k => ms[k]).map(k => ({key: k, ...ms[k]})), {unit: '%', lo: 0, hi: 100, title: 'CPU y memoria', empty: 'Este equipo no informa de CPU ni memoria.'});
+      if (ups) lineChart($('#c-cpu'), [...pick('bat'), ...pick('carga:')], {unit: '%', lo: 0, hi: 100, title: 'Batería y carga de salida', empty: 'El SAI aún no ha dado su batería ni su carga.'});
+      else lineChart($('#c-cpu'), ['cpu', 'mem'].filter(k => ms[k]).map(k => ({key: k, ...ms[k]})), {unit: '%', lo: 0, hi: 100, title: 'CPU y memoria', empty: 'Este equipo no informa de CPU ni memoria.'});
       $('#fan-card').hidden = !fans.length;
       if (fans.length) lineChart($('#c-fan'), fans, {unit: 'rpm', lo: 0, title: 'Ventiladores'});
       // Interfaces: tabla de puertos y, del elegido, su tráfico en el tiempo
@@ -275,7 +279,7 @@ Object.assign(views, {
         $('#if-table').onkeydown = e => e.key === 'Enter' && e.target.matches('tr[data-n]') && e.target.click();
       }
       $('#h-data').innerHTML = h.latest.length ? `<table class="data-t"><thead><tr><th>Lectura</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>${h.latest.map(x =>
-        `<tr><td>${esc(x.label)}</td><td class="dim">${({temp: 'Temperatura', disk: 'Disco', fan: 'Ventilador', cpu: 'CPU', mem: 'Memoria', rx: 'Entrada', tx: 'Salida', err: 'Errores'})[x.key.split(':')[0]] || ''}</td><td>${esc(fmtV(x.value, x.unit))}</td></tr>`).join('')}</tbody></table>`
+        `<tr><td>${esc(x.label)}</td><td class="dim">${({temp: 'Temperatura', disk: 'Disco', fan: 'Ventilador', cpu: 'CPU', mem: 'Memoria', rx: 'Entrada', tx: 'Salida', err: 'Errores', bat: 'Batería', autonomia: 'Autonomía', carga: 'Carga'})[x.key.split(':')[0]] || ''}</td><td>${esc(fmtV(x.value, x.unit))}</td></tr>`).join('')}</tbody></table>`
         : '<p class="muted small">Sin lecturas todavía.</p>';
     };
     app.innerHTML = head(`<span id="h-name"></span>`, '<span id="h-sub"></span>', `<div class="seg" id="rng">${[[6, '6 h'], [24, '24 h'], [168, '7 días'], [720, '30 días'], [2160, '90 días']].map(([v, t]) =>
@@ -286,8 +290,8 @@ Object.assign(views, {
       <section class="card pad" id="app-card" hidden style="margin-bottom:16px"><h3 class="card-t">Programas <span class="dim small" style="font-weight:400">· los que IT instala y mantiene al día en los PCs (<a href="#/apps">PCs → Programas</a>)</span></h3><div id="app-list"></div></section>
       <section class="card pad" id="ev-card" hidden style="margin-bottom:16px"><h3 class="card-t">Visor de eventos <span class="dim small" style="font-weight:400">· críticos y errores de los últimos 7 días</span></h3><div id="ev-list"></div></section>
       <div class="charts stagger"><section class="card pad" style="--i:0" id="temp-card"><h3 class="card-t">Temperatura</h3><div id="c-temp"></div></section>
-        <section class="card pad" style="--i:1"><h3 class="card-t">Ocupación de discos</h3><div id="c-disk"></div><div id="c-disk-h" class="mt"></div></section>
-        <section class="card pad" style="--i:2"><h3 class="card-t">CPU y memoria</h3><div id="c-cpu"></div></section>
+        <section class="card pad" style="--i:1" id="disk-card"><h3 class="card-t">Ocupación de discos</h3><div id="c-disk"></div><div id="c-disk-h" class="mt"></div></section>
+        <section class="card pad" style="--i:2"><h3 class="card-t" id="cpu-t">CPU y memoria</h3><div id="c-cpu"></div></section>
         <section class="card pad" id="fan-card" hidden><h3 class="card-t">Ventiladores</h3><div id="c-fan"></div></section></div>
       <section class="card pad mt" id="if-card" hidden><h3 class="card-t">Interfaces <span class="dim small" id="if-sum" style="font-weight:400"></span></h3>
         <p class="small muted" style="margin:0 0 8px">Tráfico de <b id="if-sel"></b> · elige otro puerto en la tabla</p><div id="if-chart"></div><div id="if-table" class="mt"></div></section>

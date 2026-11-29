@@ -280,7 +280,59 @@ fn p_mikrotik(s: &mut Snmp, out: &mut Vec<M>, _probs: &mut Vec<String>) -> Resul
     Ok(())
 }
 
-pub const PROFILES: &[&str] = &["generic", "synology", "qnap", "cisco", "hp", "ubiquiti", "mikrotik", "hikvision"];
+pub const UPS_ON_BATTERY: &str = "En batería: se ha ido la luz";
+pub const UPS_LOW: &str = "Batería baja";
+
+/// Avisos de un SAI con upsBatteryStatus (2 normal, 3 baja, 4 agotada) y upsOutputSource (5 batería).
+pub fn ups_probs(battery: Option<i128>, source: Option<i128>) -> Vec<String> {
+    let mut probs = vec![];
+    match battery {
+        Some(3) => probs.push(UPS_LOW.to_string()),
+        Some(4) => probs.push(format!("{UPS_LOW}: agotada")),
+        _ => {}
+    }
+    if source == Some(5) {
+        probs.push(UPS_ON_BATTERY.into());
+    }
+    probs
+}
+
+/// Estado con el que se avisa: en un SAI cada paso (corte de luz, batería baja, vuelta a la red) es noticia, no solo el primero.
+pub fn alert_state(state: &str, probs: &[String]) -> String {
+    let (bat, low) = (probs.iter().any(|p| p == UPS_ON_BATTERY), probs.iter().any(|p| p.starts_with(UPS_LOW)));
+    match (bat, low) {
+        (true, true) => "warn:bateria-baja".into(),
+        (true, false) => "warn:bateria".into(),
+        (false, true) => "warn:baja".into(),
+        _ => state.into(),
+    }
+}
+
+/// SAI con la UPS-MIB estándar (RFC 1628): batería, autonomía, carga de salida y si tira de batería.
+fn p_sai(s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) -> Result<()> {
+    let (st, min, chg, src) = ("1.3.6.1.2.1.33.1.2.1.0", "1.3.6.1.2.1.33.1.2.3.0", "1.3.6.1.2.1.33.1.2.4.0", "1.3.6.1.2.1.33.1.4.1.0");
+    let gv = s.get(&[st, min, chg, src])?;
+    if gv.values().all(|v| *v == SV::Null) {
+        bail!("el equipo no responde a la UPS-MIB (RFC 1628)");
+    }
+    if let Some(v) = g(&gv, chg).int() {
+        out.push(m("bat", "Batería", v as f64, "%"));
+    }
+    if let Some(v) = g(&gv, min).int() {
+        out.push(m("autonomia", "Autonomía", v as f64, "min"));
+    }
+    let lines = s.walk("1.3.6.1.2.1.33.1.4.4.1.5")?; // upsOutputPercentLoad, una por fase
+    for (i, v) in &lines {
+        if let Some(v) = v.int() {
+            let label = if lines.len() > 1 { format!("Carga de salida, fase {i}") } else { "Carga de salida".into() };
+            out.push(m(format!("carga:{i}"), label, v as f64, "%"));
+        }
+    }
+    probs.extend(ups_probs(g(&gv, st).int(), g(&gv, src).int()));
+    Ok(())
+}
+
+pub const PROFILES: &[&str] = &["generic", "synology", "qnap", "cisco", "hp", "ubiquiti", "mikrotik", "sai", "hikvision"];
 
 fn profile(kind: &str, s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) -> Result<()> {
     match kind {
@@ -294,6 +346,7 @@ fn profile(kind: &str, s: &mut Snmp, out: &mut Vec<M>, probs: &mut Vec<String>) 
         "hp" => p_hp(s, out, probs),
         "ubiquiti" => p_ubiquiti(s, out, probs),
         "mikrotik" => p_mikrotik(s, out, probs),
+        "sai" => p_sai(s, out, probs),
         other => bail!("tipo de equipo desconocido: {other}"),
     }
 }
@@ -984,6 +1037,16 @@ mod posture_tests {
         let (_, i) = super::kitty_read("pc", &json!({"sec": {"defender": true, "sigdays": 9}, "patch": {"last": "mañana"}}));
         assert_eq!(super::kitty_security(&i).0, "warn");
         assert!(super::kitty_patch_problem(&i).is_none() && super::kitty_security(&super::kitty_read("pc", &json!({})).1).0.is_empty());
+    }
+
+    #[test]
+    fn sai_red_bateria_red() {
+        // (upsBatteryStatus, upsOutputSource) en cada lectura: red, corte, batería baja, vuelve la luz cargando, cargada
+        let pasos: Vec<String> = [(2, 3), (2, 5), (3, 5), (3, 3), (2, 3)].iter().map(|&(b, s)| super::alert_state("ok", &super::ups_probs(Some(b), Some(s)))).collect();
+        assert_eq!(pasos, ["ok", "warn:bateria", "warn:bateria-baja", "warn:baja", "ok"]);
+        // cada paso cambia el estado avisado: alert() avisa de todos; sin SAI, el estado queda igual
+        assert!(pasos.windows(2).all(|w| w[0] != w[1]));
+        assert_eq!(super::alert_state("warn", &["Disco 1: dañado".into()]), "warn");
     }
 }
 

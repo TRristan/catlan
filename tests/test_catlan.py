@@ -266,6 +266,9 @@ MIB = {
     "1.3.6.1.4.1.6574.3.1.1.2.0": (S, "Volume 1"), "1.3.6.1.4.1.6574.3.1.1.3.0": (2, 11),
 }
 KEY = lambda o: tuple(map(int, o.split(".")))
+# SAI de mentira (UPS-MIB): en batería, batería baja, 12 min de autonomía
+UPS = {"1.3.6.1.2.1.1.1.0": (S, "UPS"), "1.3.6.1.2.1.1.3.0": (T, 100), "1.3.6.1.2.1.1.5.0": (S, "sai-cpd"), "1.3.6.1.2.1.33.1.2.1.0": (2, 3),
+       "1.3.6.1.2.1.33.1.2.3.0": (2, 12), "1.3.6.1.2.1.33.1.2.4.0": (2, 40), "1.3.6.1.2.1.33.1.4.1.0": (2, 5), "1.3.6.1.2.1.33.1.4.4.1.5.1": (2, 35)}
 
 
 class FakeAgent(socketserver.BaseRequestHandler):
@@ -274,7 +277,7 @@ class FakeAgent(socketserver.BaseRequestHandler):
         _, msg, _ = ber_read(data, 0)
         _, _, i = ber_read(msg, 0)
         _, comm, i = ber_read(msg, i)
-        mib = {b"secreta": MIB, b"switch": SW}.get(comm)
+        mib = {b"secreta": MIB, b"switch": SW, b"sai": UPS}.get(comm)
         if mib is None:
             return  # comunidad incorrecta: silencio, como un equipo real
         tag, pdu, _ = ber_read(msg, i)
@@ -535,6 +538,11 @@ try:
     assert s == 200 and got["temp:Disk 2"] == 71 and got["disk:/volume1"] == 96 and got["mem"] == 75 and got["cpu"] == 16, got
     assert t["info"]["name"] == "nas-cpd" and t["info"]["uptime"] == 1234567
     assert call("/api/sources/test", "POST", {**nas, "community": "mala"})[0] == 400  # sin respuesta: error claro
+    s, t = call("/api/sources/test", "POST", {**nas, "kind": "sai", "community": "sai"})
+    got = {k: v for k, _, v, _ in t["metrics"]}
+    assert s == 200 and got["bat"] == 40 and got["autonomia"] == 12 and got["carga:1"] == 35, t
+    assert t["problems"] == ["Batería baja", "En batería: se ha ido la luz"], t
+    assert call("/api/sources/test", "POST", {**nas, "kind": "sai"})[0] == 400  # un NAS no es un SAI: error claro
     sid = call("/api/sources", "POST", {**nas, "label": "NAS CPD", "every": 60})[1]["id"]
     assert "community" not in call("/api/sources")[1][0] and "community" not in call(f"/api/sources/{sid}")[1]  # secretos fuera
     deadline = time.time() + 20

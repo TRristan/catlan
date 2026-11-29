@@ -22,6 +22,10 @@ cuando hay que hacer algo a mano al actualizar.
   la tabla MAC de los switches de Hardware y dice en qué switch, puerto y rack está. Primero sale el puerto de acceso
   (el que tiene pocas MAC), no los troncales donde aparecen todas. La IP se pasa a MAC con la tabla ARP de los
   switches o con lo que cuenta Kitty.
+- **SAI / UPS por SNMP** (UPS-MIB estándar, RFC 1628). En Hardware, **Añadir equipo** con el tipo «SAI (UPS-MIB)»:
+  se ven la batería con su autonomía, la carga de salida y si tira de red o de batería. Avisa por tus canales cuando se
+  va la luz, cuando la batería está baja y cuando vuelve la luz (respeta el silencio y el mantenimiento programado).
+  Los SAI que solo hablan NUT, no por ahora.
 
 ## 2.2.2
 

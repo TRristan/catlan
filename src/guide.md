@@ -17,6 +17,7 @@
 - **Redes**: tus subredes con las IPs libres y en uso, y los conflictos: una IP en dos equipos del inventario o un equipo que responde sin estar en él.
 - **Monitor**: comprueba cada pocos segundos lo que elijas y avisa en pantalla, con el sonido de cada dispositivo y por tus canales. Si cae un switch, avisa de él y no de todo lo que cuelga de él.
 - **Hardware**: SNMP v2c y v3 (Synology, QNAP, Cisco, HP, Ubiquiti, MikroTik…) y grabadores Hikvision, con gráficos de hasta 90 días. En **Interfaces**, el tráfico de cada puerto; avisa si uno pasa del 90 % de su velocidad 5 minutos seguidos o si acumula errores. En switches y routers Cisco, HP y MikroTik, con un usuario SSH, catlan guarda además su **configuración** cada día y te enseña qué cambió.
+- **Hardware**: SNMP v2c y v3 (Synology, QNAP, Cisco, HP, Ubiquiti, MikroTik…) y grabadores Hikvision, con gráficos de hasta 90 días. En switches y routers Cisco, HP y MikroTik, con un usuario SSH, catlan guarda además su **configuración** cada día y te enseña qué cambió. Un **SAI** con SNMP (tipo «SAI (UPS-MIB)») enseña su batería, autonomía y carga, y avisa si se va la luz, si la batería está baja y cuando vuelve la luz.
 - **PCs (Kitty)**: los PCs con Kitty, su control remoto, los que piden entrar y los programas que IT instala en todos.
 - **Monitor → Mantenimientos**: todo lo silenciado o con un mantenimiento programado, en una lista.
 - **Incidencias**: tickets con prioridad, estado, persona o grupo asignado, seguimiento e incidencias hijas. En **Mis tareas**, tu tablero con tus incidencias, tareas y notas.
