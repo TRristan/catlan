@@ -33,6 +33,11 @@ cuando hay que hacer algo a mano al actualizar.
   solo con ping, y avisa por tus canales cuando responde una IP que no está en el inventario ni en el monitor. Avisa
   una sola vez por IP: las ves en **Redes → Equipos nuevos**, donde las das de alta en el inventario o las ignoras.
 
+- **Página de estado** en `/estado`, sin login, para los usuarios: verde, ámbar o rojo de los servicios del Monitor que
+  elijas, con el nombre público que les pongas, y el título de las incidencias abiertas que publiques (casilla nueva en
+  la incidencia). Viene apagada: se enciende en **Administración → Página de estado**. No enseña hosts, IPs, nombres
+  internos ni el detalle de los fallos.
+
 ## 2.2.2
 
 ### Arreglado

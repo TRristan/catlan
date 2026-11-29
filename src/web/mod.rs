@@ -2,6 +2,7 @@
 //! Las rutas son tablas (una por área, en su módulo): método, ruta, permiso y manejador. El permiso de cada una lo aplica
 //! un middleware (`guard`) antes de llegar al manejador; lo común a todas (CSRF, lo que se sirve en claro, cabeceras de
 //! seguridad) va en otro (`front`).
+mod estado;
 mod incidencias;
 mod inventario;
 mod kitty;
@@ -87,6 +88,7 @@ pub fn routes() -> Vec<Route> {
         incidencias::routes(),
         remoto::routes(),
         pcs::routes(),
+        estado::routes(),
         vec![
             // lo que no es ninguna de las anteriores: con sesión, «no existe»
             r("*", "/api", Perm::User, nothing),
@@ -802,6 +804,9 @@ mod tests {
         ("POST", "/api/discover", Perm::User),
         ("GET", "/api/latency", Perm::User),
         ("GET", "/api/sla", Perm::User),
+        ("GET", "/estado", Perm::Free),
+        ("GET", "/api/status-page", Perm::Admin),
+        ("PUT", "/api/status-page", Perm::Admin),
         ("GET", "/api/health", Perm::User),
         ("GET", "/api/health/ws", Perm::User),
         ("GET", "/api/metrics", Perm::User),

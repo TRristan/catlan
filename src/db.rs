@@ -274,6 +274,7 @@ pub const MIGRATIONS: &[&str] = &[
     "ALTER TABLE users ADD COLUMN photo BLOB /*foto de perfil (JPEG o PNG)*/; ALTER TABLE users ADD COLUMN photo_v INTEGER NOT NULL DEFAULT 0 /*cambia con cada foto: rompe la caché*/",
     "ALTER TABLE sources ADD COLUMN ssh_user TEXT DEFAULT '' /*vacío: no se copia su configuración*/; ALTER TABLE sources ADD COLUMN ssh_pass TEXT DEFAULT '';      ALTER TABLE sources ADD COLUMN ssh_port INTEGER DEFAULT 22; ALTER TABLE sources ADD COLUMN ssh_key TEXT /*huella SHA256 de la clave del equipo, fijada la primera vez*/;      ALTER TABLE sources ADD COLUMN cfg_last TEXT; ALTER TABLE sources ADD COLUMN cfg_error TEXT;      CREATE TABLE configs(id INTEGER PRIMARY KEY AUTOINCREMENT, source INTEGER NOT NULL, ts TEXT DEFAULT CURRENT_TIMESTAMP, text TEXT NOT NULL) /*una fila por cada vez que cambia*/;      CREATE INDEX configs_s ON configs(source, id)",
     "ALTER TABLE subnets ADD COLUMN swept TEXT /*último barrido automático en busca de equipos nuevos*/;      CREATE TABLE newips(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL UNIQUE, subnet INTEGER,        state TEXT NOT NULL DEFAULT 'nueva' /*nueva o ignorada*/, first TEXT DEFAULT CURRENT_TIMESTAMP, last TEXT DEFAULT CURRENT_TIMESTAMP)",
+    "ALTER TABLE incidents ADD COLUMN status_page INTEGER DEFAULT 0 /*su título sale en la página de estado pública*/",
 ];
 /// Las de antes de numerarlas: una BD vieja (user_version 0) puede tener ya cualquiera de ellas.
 const LEGACY: usize = 19;
