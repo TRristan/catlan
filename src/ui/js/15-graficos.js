@@ -1,7 +1,7 @@
 // ── Salud de equipos: gráficos SVG hechos a mano ───────
 const V3_AUTH = {sha: 'SHA-1', sha256: 'SHA-256', sha384: 'SHA-384', sha512: 'SHA-512', sha224: 'SHA-224', md5: 'MD5', none: 'Sin autenticación'};
 const CFG_KINDS = ['cisco', 'hp', 'mikrotik']; // los que guardan copia de su configuración por SSH
-const PROFILES = {generic: 'SNMP genérico', synology: 'Synology', qnap: 'QNAP', cisco: 'Cisco', hp: 'HP / Aruba', ubiquiti: 'Ubiquiti', mikrotik: 'MikroTik', sai: 'SAI (UPS-MIB)', hikvision: 'Grabador Hikvision'};
+const PROFILES = {generic: 'SNMP genérico', synology: 'Synology', qnap: 'QNAP', cisco: 'Cisco', hp: 'HP / Aruba', ubiquiti: 'Ubiquiti', mikrotik: 'MikroTik', sai: 'SAI (UPS-MIB)', printer: 'Impresora', hikvision: 'Grabador Hikvision'};
 const srcName = h => h.label || h.item_name || h.host;
 const everyTxt = s => s < 60 ? `${s} s` : s < 3600 ? `${s / 60} min` : `${s / 3600} h`;
 const SRC_KIND = {...PROFILES, kitty: 'Kitty'}, osShort = d => (d || 'Kitty').split(' · ')[0].replace(/^Microsoft /, '').replace(/ \d+(\.\d+)+$/, ''), gb = n => n ? `${+(n / 2 ** 30).toFixed(n < 10 * 2 ** 30 ? 1 : 0)} GB` : '—';
@@ -78,6 +78,14 @@ function diskBars(box, disks, limit) {
       <div class="track" role="img" aria-label="${esc(d.label)}: ${esc(fmtV(v, '%'))}"><i style="width:${Math.min(100, v)}%"></i>${limit <= 100 ? `<b class="mark" style="left:${limit}%" title="Límite ${limit} %"></b>` : ''}</div>
       <span class="bv">${st ? ui('alert', 14) : ''}${esc(fmtV(v, '%'))}${st === 'crit' ? ' · lleno' : st === 'warn' ? ' · casi' : ''}</span></div>`; }).join('')}</div>`
     : '<p class="muted small chart-empty">Este equipo no informa de discos.</p>';
+}
+// Tóner y papel: lo que queda; por debajo del 10 % avisa
+function supplyBars(box, sups) {
+  box.innerHTML = `<div class="bars">${sups.map(d => {
+    const v = d.value, st = v < 10 ? 'crit' : v < 20 ? 'warn' : '';
+    return `<div class="bar-row ${st}"><span class="bl" title="${esc(d.label)}">${esc(d.label)}</span>
+      <div class="track" role="img" aria-label="${esc(d.label)}: queda ${esc(fmtV(v, '%'))}"><i style="width:${Math.min(100, v)}%"></i><b class="mark" style="left:10%" title="Aviso al 10 %"></b></div>
+      <span class="bv">${st ? ui('alert', 14) : ''}${esc(fmtV(v, '%'))}${st === 'crit' ? ' · queda poco' : ''}</span></div>`; }).join('')}</div>`;
 }
 // Una versión de la configuración frente a la anterior: + y − además del color
 async function cfgDiff(id) {

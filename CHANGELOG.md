@@ -26,6 +26,9 @@ cuando hay que hacer algo a mano al actualizar.
   se ven la batería con su autonomía, la carga de salida y si tira de red o de batería. Avisa por tus canales cuando se
   va la luz, cuando la batería está baja y cuando vuelve la luz (respeta el silencio y el mantenimiento programado).
   Los SAI que solo hablan NUT, no por ahora.
+- **Impresoras en Hardware**: el tipo **Impresora** lee por SNMP el tóner, los tambores y las bandejas de papel de
+  cualquier impresora de red (Printer MIB) y los dibuja en barras con lo que queda. Avisa cuando algo baja del 10 %,
+  una vez por consumible hasta que se repone; la bandeja manual no avisa aunque esté vacía.
 
 ## 2.2.2
 

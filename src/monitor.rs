@@ -479,7 +479,9 @@ fn alert(table: &str, row: &Row, state: Option<&str>, good: &str, subject: &str,
         return Ok(());
     }
     q(&format!("UPDATE {table} SET alerted=? WHERE id=?"), p![state, &row["id"]])?;
-    if !(alerted.is_none() && state == good) {
+    // con un aviso por línea (impresoras), solo es noticia la línea que no estaba
+    let before: HashSet<&str> = alerted.map(|a| a.lines().collect()).unwrap_or_default();
+    if !(alerted.is_none() && state == good) && state.lines().any(|l| !before.contains(l)) {
         // el primer «va bien» no es noticia
         notify(subject, &format!("{text}\n\n-- catlan"));
     }
@@ -1035,7 +1037,11 @@ pub fn save_health(src: &Row, out: &[M], probs: &[String], info: Option<&Map<Str
     if src.s("alerted").starts_with("warn:bateria") && !akey.starts_with("warn:bateria") && err.is_none() {
         subject = format!("catlan: {name}: vuelve la luz, el SAI ya no tira de batería");
     }
-    alert("sources", src, Some(&akey), "ok", &subject, &text)
+    // impresoras: un aviso por consumible que baja (hasta que se recupere), no uno por equipo
+    let key = if state == "warn" && src.s("kind") == "printer" { format!("warn
+{}", probs.join("
+")) } else { akey };
+    alert("sources", src, Some(&key), "ok", &subject, &text)
 }
 
 fn gather(src: &Row) -> Result<()> {
