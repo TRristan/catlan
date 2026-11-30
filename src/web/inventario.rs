@@ -216,6 +216,10 @@ impl Ctx {
                 let [host, port, user] = ["host", "ssh_port", "ssh_user"].map(|k| d.get(k).is_some_and(|v| db::jv(v) != db::jv(&old[k])));
                 if host || port {
                     d.insert("ssh_key".into(), Value::Null); // otro equipo: su clave se fija de nuevo
+                    // y sus credenciales, solo si vienen en esta misma petición: si no, catlan las mandaría al host nuevo
+                    for k in SECRET {
+                        d.entry(k.to_string()).or_insert_with(|| "".into());
+                    }
                 }
                 if host || port || user || d.contains_key("ssh_pass") {
                     d.insert("cfg_last".into(), Value::Null); // copiar ya con lo nuevo

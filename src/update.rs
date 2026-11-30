@@ -105,14 +105,12 @@ pub fn apply() -> Result<String> {
     }
     let sums = fetch_sums(assets)?;
     let bin = fetch(assets, &sums, mine)?.ok_or_else(|| anyhow!("la versión no trae {mine}"))?;
-    // kitty.exe: si catlan reparte uno, también el nuevo (y los PCs se actualizan solos al verlo)
-    if let Some(k) = [HERE.join("kitty.exe"), DATA.join("kitty.exe")].into_iter().find(|p| p.is_file())
-        && let Some(b) = fetch(assets, &sums, "kitty.exe")?
-    {
-        let tmp = k.with_extension("exe.nuevo");
-        std::fs::write(&tmp, b)?;
-        std::fs::rename(&tmp, &k)?;
-    }
+    // kitty.exe: si catlan reparte uno, también el nuevo (y los PCs se actualizan solos al verlo). Se descarga ya, pero
+    // se cambia solo cuando el catlan nuevo está en su sitio: nunca PCs con una Kitty más nueva que su catlan
+    let kitty = match [HERE.join("kitty.exe"), DATA.join("kitty.exe")].into_iter().find(|p| p.is_file()) {
+        Some(k) => fetch(assets, &sums, "kitty.exe")?.map(|b| (k, b)),
+        None => None,
+    };
     let me = std::env::current_exe()?;
     let new = me.with_extension("nuevo");
     std::fs::write(&new, bin)?;
@@ -128,6 +126,11 @@ pub fn apply() -> Result<String> {
     if let Err(e) = std::fs::rename(&new, &me) {
         let _ = std::fs::rename(&old, &me);
         return Err(e.into());
+    }
+    if let Some((k, b)) = kitty {
+        let tmp = k.with_extension("exe.nuevo");
+        std::fs::write(&tmp, b)?;
+        std::fs::rename(&tmp, &k)?;
     }
     Ok(info["latest"].as_str().unwrap_or("").to_string())
 }

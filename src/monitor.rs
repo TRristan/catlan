@@ -718,7 +718,14 @@ fn monitor_round(pool: &Pool, n: u64) -> Result<()> {
         // al arrancar y cada 10 min
         rollup()?;
         warranties()?;
-        daily_backup()?;
+        // aparte: copiar una base de datos grande tarda, y mientras el monitor tiene que seguir vigilando
+        static COPYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if !COPYING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            pool.submit(|| {
+                guarded("copia diaria", daily_backup);
+                COPYING.store(false, std::sync::atomic::Ordering::Release);
+            });
+        }
         // una red del IPAM por vuelta de 10 min y cada una como mucho cada hora: los barridos no se solapan
         if let Some(net) = q("SELECT * FROM subnets WHERE swept IS NULL OR swept <= datetime('now', '-1 hour') ORDER BY swept", p![])?
             .into_iter()

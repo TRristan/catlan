@@ -182,7 +182,14 @@ pub fn is_constraint(e: &anyhow::Error) -> bool {
 pub fn backup_to(path: &Path) -> anyhow::Result<()> {
     let src = connect()?;
     let mut dst = Connection::open(path)?;
-    rusqlite::backup::Backup::new(&src, &mut dst)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
+    // -1: todo en un paso, dentro de una sola lectura. Por trozos, SQLite vuelve a empezar cada vez que otra conexión
+    // escribe entre dos trozos, y con Kitty escribiendo sin parar la copia no terminaría nunca.
+    // (run_to_completion no admite -1: se llama a step a mano)
+    use rusqlite::backup::{Backup, StepResult};
+    let b = Backup::new(&src, &mut dst)?;
+    while b.step(-1)? != StepResult::Done {
+        std::thread::sleep(std::time::Duration::from_millis(100)); // ocupada o bloqueada un momento: otra vez
+    }
     Ok(())
 }
 
