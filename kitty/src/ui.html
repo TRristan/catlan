@@ -414,7 +414,7 @@ function joinBox() {
     J.busy = 'join'; J.err = ''; setConn(); toRust({op: 'join', url: J.url});
   };
 }
-function found(r) { J.busy = ''; if (r.url && !J.url) J.url = r.url; if (!r.url) J.err = 'No he encontrado catlan en esta red: escribe su dirección.'; setConn(); }
+function found(r) { J.busy = ''; if (r.url && !J.url) J.url = r.url; if (!r.url && !J.err) J.err = 'No he encontrado catlan en esta red: escribe su dirección.'; setConn(); }
 function joined(r) { J.busy = ''; J.err = r.error; setConn(); }
 
 // ── Avisar ──
@@ -707,7 +707,7 @@ window.kitty = {
     S.configured = c.configured;
     $('#pcname').textContent = c.name;
     $('#pc-srv').textContent = c.server || '—';
-    if (!c.configured) { S.state = 'unconfigured'; J.busy = 'find'; setConn(); renderMine(); toRust({op: 'find'}); return; }
+    if (!c.configured) { S.state = 'unconfigured'; J.busy = 'find'; J.err = c.note || ''; setConn(); renderMine(); toRust({op: 'find'}); return; }
     loadMine();
   },
   conn(r) {
