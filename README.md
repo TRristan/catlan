@@ -355,6 +355,7 @@ pip install snmpsim pysmi cryptography
 python tests/test_snmpv3.py          # SNMPv3 contra snmpsim, en las 7 combinaciones de firma y cifrado
 python tests/test_topologia.py       # topología automática (LLDP, CDP, MAC, ARP) contra snmpsim
 python tests/carga.py 1000 90        # carga: 1.000 Kitty cada 15 s durante 90 s
+python tests/capturas.py             # rehace docs/screenshots con una empresa inventada (Playwright + snmpsim)
 ```
 
 GitHub Actions compila y pasa todo en cada cambio (el servidor en Linux, Kitty en Windows). Para publicar una versión:
