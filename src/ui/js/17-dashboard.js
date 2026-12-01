@@ -12,6 +12,7 @@ const DW = {
   health: {name: 'Salud de un equipo', icon: 'thermo', size: [6, 4], view: 'line'},
   log: {name: 'Actividad', icon: 'pulse', size: [4, 4], view: 'line'},
   map: {name: 'Acceso a un esquema', icon: 'nodes', size: [4, 4]},
+  score: {name: 'Nota de salud de la red', icon: 'check', size: [4, 3]},
 };
 const DVIEWS = {line: ['Líneas', 'line'], bar: ['Barras', 'bars'], pie: ['Tarta', 'pie']};
 const DSTATS = {items: ['Equipos', '#/inv'], pages: ['Páginas de wiki', '#/wiki'], maps: ['Esquemas', '#/maps'], racks: ['Racks', '#/racks'],
@@ -32,6 +33,10 @@ const catColor = cats => { const ord = cats.map(c => c.label).sort((a, b) => a.l
 
 // Qué dibuja cada tarjeta: título, enlace y los datos como series (tiempo) y/o categorías
 async function dwData(w, get) {
+  if (w.kind === 'score') {
+    const s = await get('score'), top = s.parts.find(p => p.fix);
+    return {title: 'Salud de la red', href: '#/cumplimiento', stat: s.score, crit: s.score < 50, sub: top ? `+${top.gain}: ${top.fix}` : 'sobre 100 · todo en orden'};
+  }
   if (w.kind === 'stat') {
     const k = w.stat || 'items', maps = () => get('maps'), n = await {
       items: async () => (await get('items')).length, pages: async () => (await get('pages')).length,

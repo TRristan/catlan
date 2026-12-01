@@ -44,6 +44,9 @@ const WIPE: &[&str] = &[
     "scripts",
     "runs",
     "flows",
+    "secrets",
+    "procs",
+    "rules",
 ];
 
 pub fn routes() -> Vec<Route> {

@@ -109,7 +109,7 @@ Object.assign(views, {
         ${refs.agent && ME.admin ? `<section class="card pad mt"><h3 class="card-t">${ui('code', 15)}Scripts <span class="count">${runs.length}</span><button class="btn ghost sm" id="run" style="margin-left:auto">${ui('play', 14)}Ejecutar script…</button></h3>${runsList(runs)}</section>` : ''}
         ${sw.rows.length ? `<section class="card pad mt"><h3 class="card-t">${ui('box', 15)}Programas instalados <span class="count">${sw.rows.length}</span><span class="dim small" style="font-weight:400;margin-left:auto">según Kitty</span></h3>
           <div class="scroll" style="max-height:340px"><table class="tbl kv"><tbody>${sw.rows.map(x => `<tr><td>${esc(x.name)}</td><td class="mono small">${esc(x.version)}</td><td class="dim small hide-m">${esc(x.publisher)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
-        <datalist id="dl-status">${STATUSES.map(s => `<option value="${s}">`).join('')}</datalist><datalist id="dl-kind">${Object.values(ICONS).map(([n]) => `<option value="${n.toLowerCase()}">`).join('')}</datalist>`;
+        <div id="creds"></div><datalist id="dl-status">${STATUSES.map(s => `<option value="${s}">`).join('')}</datalist><datalist id="dl-kind">${Object.values(ICONS).map(([n]) => `<option value="${n.toLowerCase()}">`).join('')}</datalist>`;
     const save = $('#save');
     app.querySelectorAll('.field input,.field textarea').forEach(el => el.oninput = () => { save.disabled = false; onSave = doSave; });
     const doSave = async () => {
@@ -120,6 +120,7 @@ Object.assign(views, {
     save.onclick = doSave;
     $('#ref').onclick = () => copy(ref);
     $('#rmt') && ($('#rmt').onclick = () => remoteStart(refs.agent));
+    credsCard($('#creds'), +id);
     $('#run') && ($('#run').onclick = async () => {
       const list = await api('scripts');
       if (!list.length) { toast('Aún no hay scripts: créalos en PCs → Scripts', 'bad'); return; }

@@ -2,12 +2,15 @@
 //! Las rutas son tablas (una por área, en su módulo): método, ruta, permiso y manejador. El permiso de cada una lo aplica
 //! un middleware (`guard`) antes de llegar al manejador; lo común a todas (CSRF, lo que se sirve en claro, cabeceras de
 //! seguridad) va en otro (`front`).
+mod boveda;
+mod cumplimiento;
 mod estado;
 mod incidencias;
 mod inventario;
 mod kitty;
 mod monitor;
 mod pcs;
+pub mod reglas;
 mod remoto;
 mod usuarios;
 mod wiki;
@@ -89,6 +92,9 @@ pub fn routes() -> Vec<Route> {
         remoto::routes(),
         pcs::routes(),
         estado::routes(),
+        boveda::routes(),
+        reglas::routes(),
+        cumplimiento::routes(),
         vec![
             // lo que no es ninguna de las anteriores: con sesión, «no existe»
             r("*", "/api", Perm::User, nothing),
@@ -449,7 +455,7 @@ const BASIC_TTL: f64 = 600.0;
 /// Por usuario, más alto que por IP: frena a quien prueba desde muchas IPs sin que un solo atacante bloquee a nadie.
 const USER_FAILS: usize = 30;
 
-fn recent(key: &str) -> usize {
+pub fn recent(key: &str) -> usize {
     let mut f = lock(&FAILS);
     let t = now() - 900.0;
     let Some(v) = f.get_mut(key) else { return 0 };
@@ -822,6 +828,25 @@ mod tests {
         ("GET", "/api/remote/{id}", Perm::User),
         ("DELETE", "/api/remote/{id}", Perm::User),
         ("GET", "/api/remote/{id}/ws", Perm::User),
+        ("GET", "/api/pages/{id}/procs", Perm::User),
+        ("POST", "/api/pages/{id}/procs", Perm::User),
+        ("PUT", "/api/procs/{id}", Perm::User),
+        ("GET", "/api/vault", Perm::User),
+        ("PUT", "/api/vault", Perm::Admin),
+        ("GET", "/api/secrets", Perm::User),
+        ("POST", "/api/secrets", Perm::User),
+        ("PUT", "/api/secrets/{id}", Perm::User),
+        ("DELETE", "/api/secrets/{id}", Perm::User),
+        ("POST", "/api/secrets/{id}/reveal", Perm::User),
+        ("GET", "/api/rules", Perm::User),
+        ("POST", "/api/rules", Perm::Admin),
+        ("PUT", "/api/rules/{id}", Perm::Admin),
+        ("DELETE", "/api/rules/{id}", Perm::Admin),
+        ("GET", "/api/hooks", Perm::Admin),
+        ("POST", "/api/hooks", Perm::Admin),
+        ("POST", "/api/hook/{token}", Perm::Free),
+        ("GET", "/api/compliance", Perm::User),
+        ("GET", "/api/score", Perm::User),
         ("*", "/api", Perm::User),
         ("*", "/api/{*rest}", Perm::User),
     ];
