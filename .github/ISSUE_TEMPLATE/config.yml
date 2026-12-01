@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "🔒 Fallo de seguridad / Security vulnerability"
+    url: https://github.com/TRristan/catlan/security/advisories/new
+    about: "En privado, nunca en una incidencia pública. / Privately, never in a public issue."
