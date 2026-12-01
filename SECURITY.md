@@ -42,7 +42,7 @@ da por hecho y lo que hace cada parte.
 - **Un administrador de catlan** lo puede todo, incluido conectarse a cualquier PC con Kitty (con permiso de su usuario)
   e instalar programas en todos. Da ese rol a pocas personas y con verificación en dos pasos.
 - **El dominio.** Quien administra el AD o el proveedor OIDC decide quién entra y quién es admin en catlan (con los
-  grupos que pongas en Opciones). La firma del id_token no se comprueba: confía en el TLS con el proveedor, como permite
+  grupos que pongas en Administración). La firma del id_token no se comprueba: confía en el TLS con el proveedor, como permite
   OIDC para el flujo de código.
 - **Quien sale de la empresa** sigue dentro hasta que caduca su sesión (12 horas) o un administrador lo borra; por Basic,
   hasta 10 minutos.
@@ -57,7 +57,7 @@ da por hecho y lo que hace cada parte.
 
 1. Cambiar la contraseña de `admin` al entrar la primera vez y activar la verificación en dos pasos.
 2. Comprobar que la huella del certificado que enseña el navegador es la que escribe catlan al arrancar (y en
-   **Opciones → Salud de catlan**).
+   **Administración → Sistema**).
 3. Si catlan sale de la red local, ponerlo detrás de un proxy con un certificado de verdad, con su IP en
    `CATLAN_PROXIES`, o darle uno propio con `CATLAN_CERT` y `CATLAN_KEY`.
 4. Proteger la carpeta `data/` y sus copias como cualquier otra base de datos con contraseñas.
