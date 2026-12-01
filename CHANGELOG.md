@@ -3,6 +3,29 @@
 Cada versión, lo que cambia para quien usa catlan. Sigue [SemVer](https://semver.org/lang/es/): el primer número sube
 cuando hay que hacer algo a mano al actualizar.
 
+## Sin publicar
+
+### Cambia
+- **Kitty, todo en Rust y sin PowerShell.** La información del PC (sistema, modelo, nº de serie, Visor de eventos,
+  parches, antivirus, BitLocker, firewall y Windows Update) sale de WMI y de la API de Windows. PowerShell solo se abre
+  para los **scripts** que IT lanza a mano.
+- **Kitty es un servicio de Windows** («Kitty», como SYSTEM): arranca con el PC, sin iniciar sesión, y Windows lo
+  vuelve a levantar a los 10 s si se cae o se actualiza. Los Kitty instalados con la tarea programada se pasan solos al
+  servicio cuando se actualizan.
+- **Instalar sin PowerShell**: descarga `kitty.exe` y pulsa **Conectar este PC**, o, para muchos PCs, como
+  administrador: `kitty.exe instalar https://catlan:8080 HUELLA` (la línea sale en **Inventario → Añadir con Kitty**).
+  Para quitarlo: `kitty.exe desinstalar`. Ya no existe `/kitty.ps1`.
+
+### Arreglado
+- **PCs que salían como desconectados.** Cada 5 minutos Kitty esperaba hasta un minuto a PowerShell antes de enviar, y
+  catlan daba el PC por perdido a los 45 s sin noticias. Ahora lo lento se recoge en otro hilo y los envíos de cada 15 s
+  no se paran nunca.
+- **Kitty no se abría al iniciar sesión** en PCs con una versión anterior a la 2.1.1, y ahora dice por qué en
+  `%LOCALAPPDATA%\Kitty\kitty.log`. Un Kitty instalado por http (que no puede actualizarse) abre la ventana y pide
+  volver a conectarlo.
+- Cambiar la IP o el puerto de un equipo de Hardware borra sus credenciales: no se mandan a otro equipo.
+- La copia diaria de la base de datos no frena el monitor y termina aunque Kitty escriba sin parar.
+
 ## 2.3.0
 
 ### Nuevo

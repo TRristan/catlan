@@ -14,14 +14,12 @@ use std::sync::{LazyLock, Mutex};
 
 /// Lo que Kitty cuenta de su equipo.
 const AGENT_FACTS: [&str; 5] = ["name", "ip", "serial", "os", "kind"];
-const KITTY_PS1: &str = include_str!("../../kitty/kitty.ps1");
 const KITTY_SH: &str = include_str!("../../kitty/kitty.sh");
 
 pub fn routes() -> Vec<Route> {
     vec![
         r("GET", "/kitty.exe", Perm::Free, Ctx::kitty_exe),
         r("GET", "/kitty.json", Perm::Free, Ctx::kitty_json),
-        r("GET", "/kitty.ps1", Perm::Free, Ctx::kitty_script),
         r("GET", "/kitty.sh", Perm::Free, Ctx::kitty_script),
         r("POST", "/api/agent", Perm::Free, Ctx::agent_hello),
         r("POST", "/api/agent/incident", Perm::Free, Ctx::agent_incident),
@@ -129,21 +127,19 @@ impl Ctx {
         Ok(js(200, json!({"catlan": db::INSTANCE.get().map_or("", |s| s.as_str()), "kitty": hash, "pin": pin, "spki": spki})))
     }
 
-    /// Instalador de Kitty (Windows o Linux) con esta dirección y este id, sin sesión.
+    /// Instalador de Kitty para Linux con esta dirección y este id, sin sesión. (En Windows, kitty.exe se instala solo.)
     fn kitty_script(&mut self) -> Result<Resp> {
         let host = self.req.header("host");
         if !host_ok(host) {
-            return Ok(Resp::new(400, b"Host no valido".to_vec(), "text/plain; charset=utf-8")); // va dentro de un script que se ejecuta como administrador
+            return Ok(Resp::new(400, b"Host no valido".to_vec(), "text/plain; charset=utf-8")); // va dentro de un script que se ejecuta como root
         }
-        let ps = if self.req.path.starts_with("/kitty.sh") { KITTY_SH.replace("\r\n", "\n") } else { KITTY_PS1.to_string() }; // un clon de Git en Windows lo deja con CRLF
-        let (pin, spki) = self.pins();
-        let ps = ps
+        let (_, spki) = self.pins();
+        let sh = KITTY_SH
+            .replace("\r\n", "\n") // un clon de Git en Windows lo deja con CRLF
             .replace("{{URL}}", &format!("{}://{host}", scheme()))
             .replace("{{ID}}", db::INSTANCE.get().map_or("", |s| s.as_str()))
-            .replace("{{PIN}}", pin)
-            .replace("{{SPKI}}", spki)
-            .replace("{{SHA}}", &kitty_hash().to_uppercase());
-        Ok(Resp::new(200, ps.into_bytes(), "text/plain; charset=utf-8"))
+            .replace("{{SPKI}}", spki);
+        Ok(Resp::new(200, sh.into_bytes(), "text/plain; charset=utf-8"))
     }
 
     /// El Kitty de la clave de incidencias del cuerpo.

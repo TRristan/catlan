@@ -680,14 +680,14 @@ try:
     assert call("/api/tasks")[1] == [] and call(f"/api/tasks/{t1['id']}", "PUT", {"text": "mío"})[0] == 404 and call(f"/api/tasks/{t1['id']}", "DELETE")[0] == 404
     assert call(f"/api/tasks/{t1['id']}", "DELETE", auth=LEC)[0] == 204 and len(call("/api/tasks", auth=LEC)[1]) == 2
     call(f"/api/groups/{vista['id']}", "DELETE")
-    # Kitty: el instalador de PowerShell lleva esta dirección y el id de esta instalación (al que queda atado);
+    # Kitty: el instalador de Linux lleva esta dirección y el id de esta instalación (al que queda atado; kitty.exe lo pregunta en /kitty.json);
     # se presenta sin sesión, queda pendiente y, aceptado, catlan mantiene su ficha
-    st, ps = call("/kitty.ps1", auth="")
+    st, ps = call("/kitty.sh", auth="")
     ps = ps.decode()
-    CAT = ps.split("$Catlan = '")[1][:32]
-    assert st == 200 and f"$Url = 'https://127.0.0.1:{PORT}'" in ps and all(c in "0123456789abcdef" for c in CAT) and "{{" not in ps
+    CAT = ps.split("CATLAN='")[1][:32]
+    assert st == 200 and f"URL='https://127.0.0.1:{PORT}'" in ps and all(c in "0123456789abcdef" for c in CAT) and "{{" not in ps
     try:
-        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/kitty.ps1", headers={"Host": "x'; calc #"}))
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/kitty.sh", headers={"Host": "x'; calc #"}))
         raise AssertionError("Host raro aceptado")
     except urllib.error.HTTPError as e:
         assert e.code == 400
@@ -1374,8 +1374,8 @@ try:
         kj, hdr = json.loads(r.read()), r.headers
     assert kj["pin"] == hashlib.sha256(der).hexdigest().upper() and len(base64.b64decode(kj["spki"])) == 32, kj
     assert hdr["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in hdr["Content-Security-Policy"] and "Strict-Transport-Security" not in hdr  # HSTS no, con autofirmado
-    ps = urllib.request.urlopen(f"https://127.0.0.1:{PORT}/kitty.ps1", context=ctx).read().decode()
-    assert f"$Pin = '{kj['pin']}'" in ps and "[KittyPin]::Set($Pin)" in ps and "{{" not in ps  # el anclado va en C# (a2c6c7f)
+    sh = urllib.request.urlopen(f"https://127.0.0.1:{PORT}/kitty.sh", context=ctx).read().decode()
+    assert f"SPKI='{kj['spki']}'" in sh and "{{" not in sh
     # CSRF sin Origin: el navegador dice Sec-Fetch-Site
     xs = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/items", b'{"name":"csrf"}', method="POST", headers={"Authorization": AUTH, "Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"})
     try: urllib.request.urlopen(xs); assert False
@@ -1394,7 +1394,7 @@ try:
         assert st == 301 and h["Location"] == f"https://{lan}:{PORT}/inventario", (st, h)
         assert plain("/api/items")[0] == 403 and plain("/api/login", "POST", {"name": "admin", "pass": "miau"})[0] == 403
         assert plain("/api/agent/remote", "POST", {})[0] == 403 and plain("/api/agent/quit", "POST", {})[0] == 403 and plain("/kitty.exe")[0] == 403
-        assert plain("/kitty.ps1")[1].startswith(b"throw ") and json.loads(plain("/kitty.json")[1])["kitty"] == ""
+        assert plain("/kitty.sh")[1].startswith(b"echo ") and json.loads(plain("/kitty.json")[1])["kitty"] == ""
         assert "https" not in json.loads(plain("/api/agent", "POST", {})[1] or b"{}").get("error", "")  # Kitty antigua: sigue enviando
     # Fuerza bruta: 10 fallos en 15 min desde una IP y esa IP espera, aunque luego acierte (va al final: bloquea 127.0.0.1)
     codes = [raw("/api/login", "POST", {"name": "admin", "pass": f"intento{i}"})[0] for i in range(12)]

@@ -217,7 +217,6 @@ fn plain(m: &str, full: &str, host: &str) -> Option<Resp> {
     }
     let again = "Kitty ya no se instala por http: copia el comando nuevo de catlan (Inventario → Añadir con Kitty).";
     Some(match parts.first() {
-        Some(&"kitty.ps1") => Resp::new(200, format!("throw '{again}'").into_bytes(), "text/plain; charset=utf-8"),
         Some(&"kitty.sh") => Resp::new(200, format!("echo '{again}' >&2; exit 1\n").into_bytes(), "text/plain; charset=utf-8"),
         _ if !api && m == "GET" && crate::validate::host_ok(host) => Resp::new(301, vec![], "text/plain").header("Location", format!("https://{host}{full}")),
         _ => err(403, &format!("conéctate por https://{}", if crate::validate::host_ok(host) { host } else { "catlan" })),
@@ -661,7 +660,6 @@ mod tests {
     const EXPECTED: &[(&str, &str, Perm)] = &[
         ("GET", "/kitty.exe", Perm::Free),
         ("GET", "/kitty.json", Perm::Free),
-        ("GET", "/kitty.ps1", Perm::Free),
         ("GET", "/kitty.sh", Perm::Free),
         ("POST", "/api/agent", Perm::Free),
         ("POST", "/api/agent/incident", Perm::Free),

@@ -155,8 +155,8 @@ Saca una contraseña provisional, quita la verificación en dos pasos de ese usu
 5. **Monitor**: «Vigilar» lo que no puede caerse.
 6. **Hardware → Añadir equipo** con la IP y la comunidad SNMP de tu NAS, switch, SAI o impresora. Desde un switch,
    **Dibujar topología**.
-7. **PCs (Kitty)**: en **Inventario → Añadir con Kitty** copia la línea, pégala en PowerShell como administrador en el
-   PC y acéptalo cuando pida entrar.
+7. **PCs (Kitty)**: en **Inventario → Añadir con Kitty** descarga `kitty.exe` en el PC, ábrelo, pulsa **Conectar este
+   PC** y acéptalo cuando pida entrar.
 
 ## Kitty: el gato de catlan en cada PC
 
@@ -167,9 +167,12 @@ Saca una contraseña provisional, quita la verificación en dos pasos de ese usu
 </picture>
 </p>
 
-**Inventario → Añadir con Kitty** da una línea de PowerShell (como administrador) que instala **Kitty** (`kitty.exe`,
-unos 3,5 MB, en `Archivos de programa\Kitty`), servido por el propio catlan y anclado a su certificado. Un
-administrador acepta cada PC; hasta entonces no envía nada ni deja abrir incidencias.
+**Kitty** es un solo `kitty.exe` (Rust, sin PowerShell) que sirve el propio catlan en **Inventario → Añadir con
+Kitty**. Se abre, **Conectar este PC** busca catlan en la red y se instala en `Archivos de programa\Kitty` como
+**servicio de Windows** (arranca con el PC y Windows lo levanta si se cae), anclado al certificado de catlan. Para muchos
+PCs (GPO, RMM, un .bat), como administrador: `kitty.exe instalar https://catlan:8080 HUELLA` (la línea exacta, con la
+huella, sale en ese mismo diálogo). Un administrador acepta cada PC; hasta entonces no envía nada ni deja abrir
+incidencias.
 
 **Para IT**
 - **Estado cada 15 s**: nombre, sistema, modelo, CPU, memoria, discos, IPs, tiempo encendido y nº de serie. Cada 5
@@ -195,10 +198,10 @@ control remoto. Para quitarlo: `sudo sh /usr/local/lib/kitty-agent.sh quitar`.
 <details>
 <summary>Quitar Kitty de un PC con Windows</summary>
 
-En PowerShell como administrador:
+En una consola como administrador:
 
-```powershell
-Unregister-ScheduledTask Kitty -Confirm:$false; Stop-Process -Name kitty -Force; Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run Kitty; Remove-Item -Recurse "$env:ProgramFiles\Kitty", "$env:ProgramData\Kitty", HKLM:\SOFTWARE\Kitty
+```
+"%ProgramFiles%\Kitty\kitty.exe" desinstalar
 ```
 </details>
 
@@ -342,7 +345,7 @@ src/          el servidor (Rust: tokio + hyper + axum)
   sso.rs        LDAPS y OIDC
   remote.rs     el relevo del control remoto
   ui/           la web (HTML, CSS y JS sin dependencias); build.rs la une en una página dentro del ejecutable
-kitty/        Kitty (kitty.exe) y sus instaladores (kitty.ps1, kitty.sh)
+kitty/        Kitty (kitty.exe, se instala solo) y el instalador de Linux (kitty.sh)
 tests/        tests de la API contra el ejecutable (Python) y de la web en un navegador (Playwright)
 docs/         capturas y el logo de catlan y de Kitty
 ```

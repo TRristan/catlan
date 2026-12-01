@@ -1,12 +1,10 @@
 //! Lo que Kitty cuenta de su equipo: lo justo para ver fallos. Nada de usuarios, procesos ni archivos; los programas
 //! instalados, solo si la política de catlan lo pide.
 use serde_json::{Value, json};
-use std::io::Read;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use sysinfo::{Disks, Networks, System};
 
-/// Discos locales: «C:» en Windows (como el Kitty de PowerShell, así las gráficas de catlan siguen igual).
+/// Discos locales: «C:» en Windows (así las gráficas de catlan siguen igual).
 fn disks() -> Vec<Value> {
     let mut seen = std::collections::HashSet::new();
     Disks::new_with_refreshed_list()
@@ -55,9 +53,8 @@ pub fn pending_start() {
     }
     std::thread::spawn(|| {
         loop {
-            const PS_PENDING: &str = "[Console]::OutputEncoding = [Text.Encoding]::UTF8
-(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search(\"IsInstalled=0 and IsHidden=0 and Type='Software'\").Updates.Count";
-            if let Some(n) = powershell(PS_PENDING, Duration::from_secs(900)).ok().and_then(|o| o.trim().parse::<i64>().ok()) {
+            #[cfg(windows)]
+            if let Some(n) = crate::win::pending_updates() {
                 *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(n);
             }
             std::thread::sleep(Duration::from_secs(6 * 3600));
@@ -69,7 +66,7 @@ pub fn name() -> String {
     std::env::var("COMPUTERNAME").ok().filter(|n| !n.is_empty()).or_else(System::host_name).unwrap_or_else(|| "equipo".into())
 }
 
-/// Para la ventana: carga, memoria y discos de ahora mismo (sin PowerShell: cada 2 s).
+/// Para la ventana: carga, memoria y discos de ahora mismo (cada 2 s).
 pub fn stats(sys: &mut System) -> Value {
     sys.refresh_cpu_usage();
     sys.refresh_memory();
@@ -112,38 +109,6 @@ pub fn software() -> Vec<Value> {
     Vec::new()
 }
 
-/// Ejecuta PowerShell con un tiempo máximo y devuelve lo que escribe.
-fn powershell(script: &str, max: Duration) -> Result<String, String> {
-    let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-    let mut cmd = Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &b64(&utf16)]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // sin ventana de consola
-    }
-    let mut child = cmd.spawn().map_err(|e| format!("no se pudo abrir PowerShell: {e}"))?;
-    let mut out = child.stdout.take().ok_or("sin salida de PowerShell")?;
-    let reader = std::thread::spawn(move || {
-        let mut s = Vec::new();
-        let _ = out.read_to_end(&mut s); // en otro hilo: una salida grande no bloquea la espera
-        s
-    });
-    let t0 = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if t0.elapsed() < max => std::thread::sleep(Duration::from_millis(50)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("PowerShell tardó demasiado".into());
-            }
-        }
-    }
-    Ok(String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned())
-}
-
 pub fn b64(b: &[u8]) -> String {
     const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::new();
@@ -156,49 +121,18 @@ pub fn b64(b: &[u8]) -> String {
     s
 }
 
-/// shortcut: sistema, modelo, nº de serie y Visor de eventos salen de PowerShell (Get-CimInstance, Get-WinEvent), como en el
-/// Kitty de antes; pasar a la API de Windows (WMI, EvtQuery) si hace falta prescindir de PowerShell.
-const PS: &str = r#"
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-$now = Get-Date -Format s
-$os = Get-CimInstance Win32_OperatingSystem
-$cs = Get-CimInstance Win32_ComputerSystem
-$serial = "$((Get-CimInstance Win32_BIOS).SerialNumber)".Trim()
-if (@('0', 'none', 'default string', 'to be filled by o.e.m.', 'system serial number', 'not specified', 'not applicable') -contains $serial.ToLower()) { $serial = '' }
-$from = if ($since) { [datetime]$since } else { (Get-Date).AddDays(-1) }
-$events = @()
-try {
-    $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'System', 'Application'; Level = 1, 2; StartTime = $from } -MaxEvents 20 -ErrorAction SilentlyContinue | ForEach-Object {
-        $m = ("$($_.Message)" -replace '(?i)\\Users\\[^\\\s]+', '\Users\(usuario)' -replace '\s+', ' ').Trim()
-        @{ rec = [int64]$_.RecordId; log = $_.LogName; time = $_.TimeCreated.ToUniversalTime().ToString('s') + 'Z'; level = [int]$_.Level; source = "$($_.ProviderName)"; code = [int]$_.Id; msg = $m.Substring(0, [Math]::Min(400, $m.Length)) }
-    })
-} catch {}
-# parches: el último instalado y si Windows espera un reinicio (los pendientes, aparte: buscarlos tarda minutos)
-$patch = @{ reboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') }
-try { $hf = Get-HotFix -ErrorAction SilentlyContinue | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1; if ($hf) { $patch.last = $hf.InstalledOn.ToString('yyyy-MM-dd'); $patch.kb = "$($hf.HotFixID)" } } catch {}
-# seguridad: antivirus, BitLocker en el disco del sistema, firewall y la cuenta Administrador de serie
-$sec = @{}
-try { $mp = Get-MpComputerStatus -ErrorAction Stop; $sec.defender = [bool]($mp.AntivirusEnabled -and $mp.RealTimeProtectionEnabled); $sec.sigdays = [int]$mp.AntivirusSignatureAge } catch {}
-try { $sec.av = @(Get-CimInstance -Namespace root/SecurityCenter2 AntiVirusProduct -ErrorAction Stop | Where-Object { ($_.productState -band 0x1000) -and $_.displayName -notmatch 'Defender' } | ForEach-Object { "$($_.displayName)" }) } catch {}
-try { $sec.bitlocker = [int](Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop).ProtectionStatus } catch {}
-try { $sec.fwoff = @(Get-NetFirewallProfile -ErrorAction Stop | Where-Object { -not $_.Enabled } | ForEach-Object { "$($_.Name)" }) } catch {}
-try { $sec.admin = [bool](Get-LocalUser -ErrorAction Stop | Where-Object { "$($_.SID)" -like '*-500' }).Enabled } catch {}
-@{ now = $now; osver = "$($os.Caption) $($os.Version)".Trim(); model = "$($cs.Manufacturer) $($cs.Model)".Trim(); serial = $serial; events = $events; patch = $patch; sec = $sec } | ConvertTo-Json -Depth 4 -Compress
-"#;
-
-/// Lo lento (PowerShell, un par de segundos): sistema, modelo, nº de serie y eventos desde `since`. {} si falla.
+/// Lo lento (unos segundos): sistema, modelo, nº de serie, eventos desde `since`, parches y seguridad. {} fuera de Windows.
 pub fn slow(since: Option<&str>) -> Value {
-    if cfg!(windows) {
-        let since = since.filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-:T. ".contains(&b))).unwrap_or("");
-        powershell(&format!("$since = '{since}'\n{PS}"), Duration::from_secs(60)).ok().and_then(|o| serde_json::from_str::<Value>(o.trim()).ok())
-    } else {
-        None
+    #[cfg(windows)]
+    return crate::win::slow(since);
+    #[cfg(not(windows))]
+    {
+        let _ = since;
+        json!({})
     }
-    .unwrap_or(json!({}))
 }
 
-/// Todo lo que va a catlan: (facts, nº de serie, eventos, la hora local de `ps` para el próximo `since`).
+/// Todo lo que va a catlan: (facts, nº de serie, eventos, la hora de `ps` para el próximo `since`).
 /// `ps` es lo de `slow`; si no es `fresh` (reaprovechado de un envío anterior), sin eventos ni hora.
 pub fn collect(ps: &Value, fresh: bool) -> (Value, String, Value, Option<String>) {
     let mut sys = System::new();
@@ -218,11 +152,7 @@ pub fn collect(ps: &Value, fresh: bool) -> (Value, String, Value, Option<String>
     if !fresh {
         return (facts, s("serial"), json!([]), None); // catlan guarda los eventos que ya tenía
     }
-    let events = match ps.get("events") {
-        Some(Value::Array(a)) => Value::Array(a.clone()),
-        Some(Value::Object(o)) => json!([o]), // ConvertTo-Json deja un solo evento sin lista
-        _ => json!([]),
-    };
+    let events = ps.get("events").cloned().unwrap_or(json!([]));
     (facts, s("serial"), events, Some(s("now")).filter(|n| !n.is_empty()))
 }
 

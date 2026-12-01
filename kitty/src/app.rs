@@ -96,9 +96,9 @@ fn ask(proxy: &EventLoopProxy<Ev>, f: &'static str, url: String, body: Value) {
     });
 }
 
-/// Instala Kitty en este PC con el instalador de ese catlan, como administrador (Windows pide permiso). Mismo instalador
-/// que el comando de catlan: deja la clave, el servicio que envía el estado cada minuto y el gato al iniciar sesión, y abre la Kitty
-/// instalada (cerrando esta). En catlan aparece en «Kitty pide entrar» hasta que IT lo acepta.
+/// Instala Kitty en este PC: este mismo kitty.exe con «instalar», como administrador (Windows pide permiso). Deja la
+/// clave, el servicio que envía el estado y el gato al iniciar sesión, y abre la Kitty instalada (cerrando esta).
+/// En catlan aparece en «Kitty pide entrar» hasta que IT lo acepta.
 fn install(url: &str, pin: &str) -> Result<(), String> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
@@ -106,27 +106,12 @@ fn install(url: &str, pin: &str) -> Result<(), String> {
     let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let log = conf::dir().join("instalar.log");
     let _ = std::fs::remove_file(&log);
-    // url ya validada (sin comillas ni espacios). PowerShell va oculto: el fallo, a un archivo que esta ventana pueda leer.
-    // Por https y, si catlan es autofirmado, solo con el certificado que ha enseñado al buscarlo (pin: hex, sin comillas)
+    // url ya validada (sin comillas ni espacios); pin, la huella que ha enseñado catlan al buscarlo
     if !pin.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("La huella del certificado de catlan no es válida.".into());
     }
-    // en C#: un scriptblock de PowerShell 5 se ejecuta en un hilo sin runspace y falla con «Error inesperado de envío»
-    let check = if pin.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "Add-Type 'public static class KittyPin {{ public static void Set(string p) {{ System.Net.ServicePointManager.ServerCertificateValidationCallback = (s, c, h, e) => System.BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(c.GetRawCertData())).Replace(\"-\", \"\") == p; }} }}'; [KittyPin]::Set('{pin}'); "
-        )
-    };
-    let script = format!(
-        "try {{ [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; {check}irm '{url}/kitty.ps1' | iex }} catch {{ $d = Join-Path $env:ProgramData 'Kitty'; \
-         New-Item -ItemType Directory -Force $d | Out-Null; $_.ToString() | Out-File -Encoding utf8 (Join-Path $d 'instalar.log'); exit 1 }}"
-    );
-    // codificado: las comillas dobles del C# no sobreviven a -Command "..."
-    let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-    let args = format!("-NoProfile -ExecutionPolicy Bypass -EncodedCommand {}", crate::facts::b64(&utf16));
-    let (verb, file, params) = (w("runas"), w("powershell.exe"), w(&args));
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (verb, file, params) = (w("runas"), w(&me.to_string_lossy()), w(&format!("instalar {url} {pin}")));
     let mut i: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     i.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
     i.fMask = SEE_MASK_NOCLOSEPROCESS;
@@ -147,7 +132,7 @@ fn install(url: &str, pin: &str) -> Result<(), String> {
         return Ok(());
     }
     let why = std::fs::read_to_string(&log).unwrap_or_default();
-    let why = why.trim_start_matches('\u{feff}').trim();
+    let why = why.trim();
     Err(if why.is_empty() { format!("La instalación ha fallado (código {code}).") } else { why.to_string() })
 }
 
