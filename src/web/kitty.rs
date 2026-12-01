@@ -175,8 +175,18 @@ impl Ctx {
         let instance = db::INSTANCE.get().cloned().unwrap_or_default();
         let fvals: Vec<SqlV> = AGENT_FACTS.iter().map(|k| db::jv(&f[*k])).collect();
         let Some(a) = q("SELECT * FROM agents WHERE key=?", p![&key])?.one() else {
+            // sin sesión: que nadie llene la tabla, ni desde una IP deje sin hueco a los PCs de verdad
+            // 20 por IP cada 15 min (una oficina tras un NAT entra igual, Kitty reintenta); el propio equipo, sin límite
+            let local = self.req.ip.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+            let from = format!("k:{}", self.req.ip);
+            if !local && super::recent(&from) >= 20 {
+                return Ok(err(429, "demasiados Kitty nuevos desde esta IP: espera 15 minutos"));
+            }
             if val("SELECT COUNT(*) FROM agents WHERE state='pendiente'", p![])?.as_i64().unwrap_or(0) >= 100 {
-                return Ok(err(429, "demasiados Kitty pendientes de aceptar")); // sin sesión: que nadie llene la tabla
+                return Ok(err(429, "demasiados Kitty pendientes de aceptar"));
+            }
+            if !local {
+                failed(&from);
             }
             let mut args = p![&key];
             args.extend(fvals);
@@ -234,7 +244,19 @@ impl Ctx {
         }
         // «software»: null si la política no lo pide; si no, cuántos tiene catlan de este PC (Kitty los reenvía si no cuadra)
         let have = if on { val("SELECT COUNT(*) FROM software WHERE item=?", p![item])? } else { Value::Null };
-        let out = crate::health::limits(&src, out, &mut probs);
+        let mut out = crate::health::limits(&src, out, &mut probs);
+        // métricas como mucho una vez por minuto por PC: cada 15 s, mil PCs llenan decenas de GB en una semana.
+        // El estado y los avisos sí van en cada envío (los problemas ya están calculados).
+        static STORED: LazyLock<Mutex<std::collections::HashMap<i64, f64>>> = LazyLock::new(Default::default);
+        if !out.is_empty() {
+            let (sid, t) = (src.i("id").unwrap_or(0), crate::util::now());
+            let mut m = lock(&STORED);
+            if m.get(&sid).is_some_and(|last| t - last < 60.0) {
+                out.clear();
+            } else {
+                m.insert(sid, t);
+            }
+        }
         monitor::save_health(&src, &out, &probs, Some(&info), None)?;
         let apps: Vec<Value> = q("SELECT winget FROM apps ORDER BY id", p![])?.into_iter().map(|r| r["winget"].clone()).collect();
         let run = super::pcs::agent_runs(&a["id"], b.get("runs"))?;

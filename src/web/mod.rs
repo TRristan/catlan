@@ -670,7 +670,6 @@ mod tests {
         ("POST", "/api/agent/{other}", Perm::Free),
         ("POST", "/api/agent/remote", Perm::Free),
         ("POST", "/api/agent/remote/answer", Perm::Free),
-        ("POST", "/api/agent/remote/frame", Perm::Free),
         ("GET", "/api/agent/remote/ws", Perm::Free),
         ("GET", "/api/agents", Perm::Admin),
         ("PUT", "/api/agents/{id}", Perm::Admin),

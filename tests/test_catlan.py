@@ -532,9 +532,13 @@ try:
         assert call("/api/sources", "POST", bad)[0] == 400, bad
     s3, r3 = call("/api/sources", "POST", {**v3, "label": "v3 sin equipo"})
     assert s3 == 201 and r3["v3"] == 1 and r3["auth"] == "sha" and not set(SECRET) & set(r3), r3  # contraseñas fuera
+    # otro host sin repetir las credenciales: no se le mandan las guardadas (se borran); con el mismo host, se conservan
+    secrets = lambda: sqlite3.connect(Path(env["CATLAN_DATA"]) / "catlan.db").execute("SELECT pass, priv_pass, ssh_pass FROM sources WHERE id=?", (r3["id"],)).fetchone()
+    assert call(f"/api/sources/{r3['id']}", "PUT", {"label": "renombrado", "ssh_pass": ""})[0] == 200 and secrets() == ("clave-larga", "otra-clave", "clave-ssh")
+    assert call(f"/api/sources/{r3['id']}", "PUT", {"host": "127.0.0.2", "ssh_pass": "nueva-ssh"})[0] == 200 and secrets() == ("", "", "nueva-ssh")
     assert call(f"/api/sources/{r3['id']}", "DELETE")[0] == 204
     hist3 = call(f"/api/log?kind=source&ref={r3['id']}")[1]
-    assert len(hist3) == 2 and all(not set(SECRET) & set(json.loads(h["data"])) for h in hist3)  # ni en el historial
+    assert len(hist3) == 4 and all(not set(SECRET) & set(json.loads(h["data"])) for h in hist3)  # ni en el historial
     nas = {"host": "127.0.0.1", "port": APORT, "kind": "synology", "community": "secreta"}
     for bad in [{**nas, "kind": "nope"}, {**nas, "every": 30}, {**nas, "host": "-x"}, {**nas, "temp_max": "a"}]:
         assert call("/api/sources", "POST", bad)[0] == 400, bad
@@ -889,14 +893,6 @@ try:
     assert agent("remote", {"ukey": UK})[1] == {"id": sid, "who": "admin"}
     assert call(f"/api/items/{hk['item']}/refs")[1]["agent"] == ag["id"]  # la ficha del equipo enseña el botón
 
-    def frame(body, key=UK):
-        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/agent/remote/frame", body, method="POST", headers={"X-Kitty": key, "X-Sesion": sid, "Content-Type": "image/jpeg"})
-        try:
-            with urllib.request.urlopen(req) as r:
-                return r.status, json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            return e.code, None
-    assert frame(b"\xff\xd8x")[1] == {"state": "pedida", "why": ""}  # sin permiso: ni pantalla ni ratón
     # el técnico la ve por un WebSocket: solo con sesión, solo la suya y nunca abierto desde otra web
     tech, st = ws_open(PORT, f"/api/remote/{sid}/ws", {"Authorization": AUTH})
     assert st == 101 and json.loads(ws_recv(tech))["state"] == "pedida"
@@ -907,18 +903,16 @@ try:
     ws_send(tech, json.dumps([{"t": "m", "x": .5, "y": .5}, {"t": "k", "c": "KeyA", "k": "a", "d": True}]))
     ws_send(tech, json.dumps({"t": "m"}))
     assert "error" in json.loads(ws_recv(tech))  # una lista de eventos, o nada
-    assert frame(b"no es jpeg")[0] == 400 and frame(b"\xff\xd8x", key="z" * 64)[0] == 404
-    st, r = frame(b"\xff\xd8\xff\xe0pantalla")  # una Kitty de antes del WebSocket: un fotograma por petición
-    assert st == 200 and [e["t"] for e in r["input"]] == ["m", "k"], r
-    assert frame(b"")[1]["input"] == []  # pantalla sin cambios: va vacío, solo a por el ratón
-    assert ws_recv(tech) == b"\xff\xd8\xff\xe0pantalla"  # la pantalla llega al técnico en cuanto la envía Kitty
-    # la Kitty de ahora, también por WebSocket: fotogramas de ida, ratón y teclado de vuelta al momento
+    # Kitty, por WebSocket: fotogramas de ida, ratón y teclado de vuelta al momento
     assert ws_open(PORT, "/api/agent/remote/ws", {"X-Kitty": "z" * 64, "X-Sesion": sid})[1] == 404
     assert ws_open(PORT, "/api/agent/remote/ws", {"X-Kitty": UK, "X-Sesion": "otra"})[1] == 404
     kit, st = ws_open(PORT, "/api/agent/remote/ws", {"X-Kitty": UK, "X-Sesion": sid})
     assert st == 101
+    assert [e["t"] for e in json.loads(ws_recv(kit))["input"]] == ["m", "k"]  # lo que mandó el técnico antes de que llegara
+    ws_send(kit, b"no es jpeg")
+    assert "error" in json.loads(ws_recv(kit))
     ws_send(kit, b"\xff\xd8\xff\xe0otra")
-    assert ws_recv(tech) == b"\xff\xd8\xff\xe0otra"
+    assert ws_recv(tech) == b"\xff\xd8\xff\xe0otra"  # la pantalla llega al técnico en cuanto la envía Kitty
     ws_send(tech, json.dumps([{"t": "w", "d": 100}]))
     assert json.loads(ws_recv(kit))["input"] == [{"t": "w", "d": 100}]
     # archivos: el técnico manda uno (Kitty lo recoge) y pide otro (Kitty lo sube y el técnico lo descarga)
@@ -941,7 +935,6 @@ try:
     assert call(f"/api/remote/{sid}/files/{up[1]['id']}")[0] == 404  # lo que va al PC no vuelve al técnico
     assert agent("remote/answer", {"ukey": UK, "id": sid, "ok": False})[1]["state"] == "cerrada"  # lo corta el usuario del PC
     assert json.loads(ws_recv(tech))["why"] == "la cortó el usuario del PC" and json.loads(ws_recv(kit))["state"] == "cerrada"
-    assert frame(b"\xff\xd8x")[1]["state"] == "cerrada"
     tech.close(), kit.close()
     # Salud se refresca sola: el WebSocket avisa cuando llega una lectura nueva
     hws, st = ws_open(PORT, "/api/health/ws", {"Authorization": AUTH})

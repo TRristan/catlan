@@ -1,6 +1,5 @@
 //! Control remoto. El técnico pide la sesión por HTTP y la ve por un WebSocket (pantalla de ida, ratón y teclado de
 //! vuelta). Kitty pregunta por HTTP si hay alguna pedida y, aceptada, abre su propio WebSocket para la pantalla.
-//! Las Kitty de antes del WebSocket siguen enviando cada fotograma por HTTP (/api/agent/remote/frame).
 use super::kitty::{agent_by_ukey, ukey};
 use super::{Ctx, Future, H, Perm, Route, Ws, err, js, out, r};
 use crate::db::q;
@@ -27,7 +26,6 @@ pub fn routes() -> Vec<Route> {
         // lo de Kitty: con la clave de incidencias (la ventana de Kitty corre como el usuario del PC y no puede leer la del equipo)
         r("POST", "/api/agent/remote", Perm::Free, Ctx::agent_pending),
         r("POST", "/api/agent/remote/answer", Perm::Free, Ctx::agent_answer),
-        r("POST", "/api/agent/remote/frame", Perm::Free, Ctx::agent_frame),
         Route { method: "GET", path: "/api/agent/remote/ws", perm: Perm::Free, h: H::Ws(kitty_ws) },
     ]
 }
@@ -148,19 +146,6 @@ impl Ctx {
         let ok = b.get("ok").and_then(Value::as_bool).unwrap_or(false);
         Ok(remote::answer(a.i("id").unwrap_or(0), id, ok).map_or_else(|| err(404, "no existe"), |v| js(200, v)))
     }
-
-    /// Kitty de antes del WebSocket: un fotograma por petición. El cuerpo es el JPEG: la clave y la sesión van en cabeceras.
-    fn agent_frame(&mut self) -> Result<Resp> {
-        let a = match agent_by_ukey(self.req.header("x-kitty"))? {
-            Ok(a) => a,
-            Err(r) => return Ok(r),
-        };
-        let jpg = self.req.body.clone();
-        if !frame_ok(&jpg) {
-            return bad("fotograma no válido");
-        }
-        Ok(remote::push(a.i("id").unwrap_or(0), self.req.header("x-sesion"), Some(jpg)).map_or_else(|| err(404, "no existe"), |v| js(200, v)))
-    }
 }
 
 fn gone() -> Resp {
@@ -233,15 +218,17 @@ fn kitty_ws(w: Ws) -> Future {
             Ok(Err(e)) => return out(err(400, &e.to_string())),
             Err(_) => return out(err(500, "error interno")),
         };
-        if remote::push(aid, &id, None).is_none() {
-            return out(err(404, "no existe"));
-        }
-        w.up.max_message_size((8 << 20) + 1024).on_upgrade(move |ws| kitty_loop(ws, aid, id))
+        // comprobarla ya recoge el ratón y el teclado pendientes: se le mandan nada más abrir, no se pierden
+        let Some(first) = remote::push(aid, &id, None) else { return out(err(404, "no existe")) };
+        w.up.max_message_size((8 << 20) + 1024).on_upgrade(move |ws| kitty_loop(ws, aid, id, first))
     })
 }
 
-async fn kitty_loop(mut ws: WebSocket, aid: i64, id: String) {
+async fn kitty_loop(mut ws: WebSocket, aid: i64, id: String, first: Value) {
     let mut rx = remote::CHANGED.subscribe();
+    if first["input"].as_array().is_some_and(|a| !a.is_empty()) && ws.send(Message::Text(first.to_string().into())).await.is_err() {
+        return;
+    }
     loop {
         let jpg = tokio::select! {
             r = rx.changed() => if r.is_err() { break } else { None },
