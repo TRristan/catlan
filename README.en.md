@@ -158,8 +158,8 @@ It prints a temporary password, removes that user's two-factor and closes their 
 5. **Monitor**: «Vigilar» (Watch) whatever can't go down.
 6. **Hardware → Añadir equipo** (Add device) with the IP and SNMP community of your NAS, switch, UPS or printer. From
    a switch, **Dibujar topología** (Draw topology).
-7. **PCs (Kitty)**: under **Inventario → Añadir con Kitty** (Add with Kitty) copy the line, paste it into PowerShell as
-   administrator on the PC and approve it when it asks to join.
+7. **PCs (Kitty)**: under **Inventario → Añadir con Kitty** (Add with Kitty) download `kitty.exe` on the PC, open it,
+   click **Conectar este PC** (Connect this PC) and approve it when it asks to join.
 
 ## Kitty: catlan's cat on every PC
 
@@ -170,9 +170,11 @@ It prints a temporary password, removes that user's two-factor and closes their 
 </picture>
 </p>
 
-**Inventario → Añadir con Kitty** gives you a PowerShell line (run as administrator) that installs **Kitty**
-(`kitty.exe`, about 3.5 MB, in `Program Files\Kitty`), served by catlan itself and pinned to its certificate. An admin
-approves each PC; until then it sends nothing and can't open tickets.
+**Kitty** is a single `kitty.exe` (Rust, no PowerShell) served by catlan itself under **Inventario → Añadir con
+Kitty**. Open it, **Conectar este PC** finds catlan on the network and installs it in `Program Files\Kitty` as a
+**Windows service** (starts with the PC, and Windows restarts it if it stops), pinned to catlan's certificate. For many
+PCs (GPO, RMM, a .bat), as administrator: `kitty.exe instalar https://catlan:8080 FINGERPRINT` (the exact line, with the
+fingerprint, is in that same dialog). An admin approves each PC; until then it sends nothing and can't open tickets.
 
 **For IT**
 - **Status every 15 s**: name, OS, model, CPU, memory, disks, IPs, uptime and serial number. Every 5 minutes, the
@@ -199,10 +201,10 @@ window or remote control. To remove it: `sudo sh /usr/local/lib/kitty-agent.sh q
 <details>
 <summary>Remove Kitty from a Windows PC</summary>
 
-In PowerShell as administrator:
+In a console as administrator:
 
-```powershell
-Unregister-ScheduledTask Kitty -Confirm:$false; Stop-Process -Name kitty -Force; Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run Kitty; Remove-Item -Recurse "$env:ProgramFiles\Kitty", "$env:ProgramData\Kitty", HKLM:\SOFTWARE\Kitty
+```
+"%ProgramFiles%\Kitty\kitty.exe" desinstalar
 ```
 </details>
 
@@ -347,7 +349,7 @@ src/          the server (Rust: tokio + hyper + axum)
   sso.rs        LDAPS and OIDC
   remote.rs     the remote control relay
   ui/           the web app (dependency-free HTML, CSS and JS); build.rs bundles it into one page inside the binary
-kitty/        Kitty (kitty.exe) and its installers (kitty.ps1, kitty.sh)
+kitty/        Kitty (kitty.exe, installs itself) and the Linux installer (kitty.sh)
 tests/        API tests against the binary (Python) and browser tests (Playwright)
 docs/         screenshots and the catlan and Kitty logos
 ```
