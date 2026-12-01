@@ -76,6 +76,13 @@ fn single_instance() -> Option<std::fs::File> {
     std::fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(d.join("kitty.lock")).ok()
 }
 
+/// Sin consola: por qué no ha arrancado, a %LOCALAPPDATA%\Kitty\kitty.log.
+fn fail(why: &str) {
+    let d = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("Kitty");
+    let _ = std::fs::write(d.join("kitty.log"), format!("{why}
+"));
+}
+
 fn js_call(f: &str, v: &Value) -> String {
     format!("window.kitty && kitty.{f}({v})")
 }
@@ -154,11 +161,16 @@ pub fn run(start_hidden: bool, updated: bool) {
         single_instance()
     });
     let Some(_lock) = lock else { return };
-    let conf = conf::Conf::load();
+    // instalado en claro (catlan antiguo): no recibe actualizaciones ni llega a un catlan que ya solo habla https.
+    // Se trata como sin instalar, para que el usuario lo vuelva a conectar desde la ventana
+    let conf = conf::Conf::load().and_then(|c| {
+        if c.url.starts_with("https://") { Ok(c) } else { Err(format!("Este Kitty se instaló sin cifrar ({}) y ya no se actualiza: vuelve a conectarlo.", c.url)) }
+    });
+    let http = conf.as_ref().is_err_and(|e| e.contains("sin cifrar"));
     let el = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = el.create_proxy();
     let win_icon = tao::window::Icon::from_rgba(icon(64), 64, 64).ok();
-    let Ok(window) = WindowBuilder::new()
+    let window = match WindowBuilder::new()
         .with_title("Kitty")
         .with_inner_size(LogicalSize::new(420.0, 660.0))
         .with_min_inner_size(LogicalSize::new(360.0, 520.0))
@@ -167,21 +179,23 @@ pub fn run(start_hidden: bool, updated: bool) {
         .with_visible(false) // se enseña cuando la página está lista: sin destello en blanco
         .with_window_icon(win_icon)
         .build(&el)
-    else {
-        return;
+    {
+        Ok(w) => w,
+        Err(e) => return fail(&format!("no se ha podido crear la ventana: {e}")),
     };
     let p = proxy.clone();
     // los datos de WebView2, en la carpeta de cada usuario: junto al .exe (Program Files) no puede escribir y la ventana no abre
     let data = std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("Kitty")).unwrap_or_else(|| std::env::temp_dir().join("Kitty"));
     let mut ctx = wry::WebContext::new(Some(data));
-    let Ok(webview) = wry::WebViewBuilder::new_with_web_context(&mut ctx)
+    let webview = match wry::WebViewBuilder::new_with_web_context(&mut ctx)
         .with_html(UI)
         .with_ipc_handler(move |r: wry::http::Request<String>| {
             let _ = p.send_event(Ev::Ipc(r.into_body()));
         })
         .build(&window)
-    else {
-        return;
+    {
+        Ok(w) => w,
+        Err(e) => return fail(&format!("no se ha podido abrir WebView2: {e}")),
     };
 
     let menu = Menu::new();
@@ -333,10 +347,10 @@ pub fn run(start_hidden: bool, updated: bool) {
                     "ready" => {
                         let init = match &conf {
                             Ok(c) => json!({"name": facts::name(), "configured": true, "server": c.host()}),
-                            Err(e) => json!({"name": facts::name(), "configured": false, "error": e}),
+                            Err(e) => json!({"name": facts::name(), "configured": false, "error": e, "note": if http { e.as_str() } else { "" }}),
                         };
                         let _ = webview.evaluate_script(&js_call("init", &init));
-                        if !shown_once && !start_hidden {
+                        if !shown_once && (!start_hidden || http) {
                             show(&window, &webview);
                         }
                         shown_once = true;
