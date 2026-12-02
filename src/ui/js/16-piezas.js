@@ -8,7 +8,7 @@ const TABS = {
   monitor: [['Comprobaciones', '#/monitor'], ['Disponibilidad', '#/sla'], ['Mantenimientos', '#/mant']],
   inv: [['Equipos', '#/inv'], ['Descubrir red', '#/discover']],
   pcs: [['PCs', '#/pcs'], ['Avisos', '#/avisos'], ['Scripts', '#/scripts', 1], ['Programas', '#/apps', 1]],
-  admin: [['General', '#/opts'], ['Usuarios y grupos', '#/users'], ['Sistema', '#/sistema']],
+  admin: [['General', '#/opts'], ['Usuarios y grupos', '#/users'], ['Automatización', '#/auto'], ['Sistema', '#/sistema']],
 };
 const moreBtn = `<button class="btn icon ghost" id="more" aria-label="Más acciones" aria-haspopup="menu" aria-expanded="false">${ui('more')}</button>`;
 function crumbs(list) {

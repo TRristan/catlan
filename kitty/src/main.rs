@@ -7,15 +7,15 @@ mod app;
 mod apps;
 mod conf;
 mod facts;
-mod net;
 #[cfg(windows)]
 mod install;
+mod net;
 #[cfg(windows)]
 mod remote;
 mod scripts;
-mod update;
 #[cfg(windows)]
 mod svc;
+mod update;
 #[cfg(windows)]
 mod win;
 

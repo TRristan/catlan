@@ -258,7 +258,7 @@ pub fn check_incident(d: &Row, rid: Option<i64>) -> Result<()> {
     Ok(())
 }
 
-const DASH_KIND: &[&str] = &["stat", "inv", "mon", "lat", "health", "log", "map"];
+const DASH_KIND: &[&str] = &["stat", "inv", "mon", "lat", "health", "log", "map", "score"];
 const DASH_VIEW: &[&str] = &["line", "bar", "pie"];
 const DASH_BY: &[&str] = &["kind", "status", "location"];
 const DASH_GROUP: &[&str] = &["temp", "disk", "load", "fan", "net"];

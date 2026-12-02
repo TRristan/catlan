@@ -76,11 +76,8 @@ fn patch() -> Value {
         let (m, d, y) = (it.next()??, it.next()??, it.next()??);
         (y > 1990 && (1..=12).contains(&m) && (1..=31).contains(&d)).then(|| format!("{y:04}-{m:02}-{d:02}"))
     };
-    let last = rows(r"ROOT\CIMV2", "SELECT HotFixID, InstalledOn FROM Win32_QuickFixEngineering")
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|r| Some((date(&text(r, "InstalledOn"))?, text(r, "HotFixID"))))
-        .max();
+    let last =
+        rows(r"ROOT\CIMV2", "SELECT HotFixID, InstalledOn FROM Win32_QuickFixEngineering").unwrap_or_default().iter().filter_map(|r| Some((date(&text(r, "InstalledOn"))?, text(r, "HotFixID")))).max();
     if let Some((d, kb)) = last {
         p["last"] = d.into();
         p["kb"] = kb.into();
@@ -91,7 +88,8 @@ fn patch() -> Value {
 /// Antivirus, BitLocker en el disco del sistema, firewall y la cuenta Administrador de serie. Lo que no se puede saber, no va.
 fn security() -> Value {
     let mut s = json!({});
-    if let Some(r) = rows(r"ROOT\Microsoft\Windows\Defender", "SELECT AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureAge FROM MSFT_MpComputerStatus").and_then(|v| v.into_iter().next()) {
+    if let Some(r) = rows(r"ROOT\Microsoft\Windows\Defender", "SELECT AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureAge FROM MSFT_MpComputerStatus").and_then(|v| v.into_iter().next())
+    {
         s["defender"] = json!(int(&r, "AntivirusEnabled") == Some(1) && int(&r, "RealTimeProtectionEnabled") == Some(1));
         if let Some(n) = int(&r, "AntivirusSignatureAge") {
             s["sigdays"] = n.into();

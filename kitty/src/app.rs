@@ -79,8 +79,13 @@ fn single_instance() -> Option<std::fs::File> {
 /// Sin consola: por qué no ha arrancado, a %LOCALAPPDATA%\Kitty\kitty.log.
 fn fail(why: &str) {
     let d = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("Kitty");
-    let _ = std::fs::write(d.join("kitty.log"), format!("{why}
-"));
+    let _ = std::fs::write(
+        d.join("kitty.log"),
+        format!(
+            "{why}
+"
+        ),
+    );
 }
 
 fn js_call(f: &str, v: &Value) -> String {
@@ -148,9 +153,8 @@ pub fn run(start_hidden: bool, updated: bool) {
     let Some(_lock) = lock else { return };
     // instalado en claro (catlan antiguo): no recibe actualizaciones ni llega a un catlan que ya solo habla https.
     // Se trata como sin instalar, para que el usuario lo vuelva a conectar desde la ventana
-    let conf = conf::Conf::load().and_then(|c| {
-        if c.url.starts_with("https://") { Ok(c) } else { Err(format!("Este Kitty se instaló sin cifrar ({}) y ya no se actualiza: vuelve a conectarlo.", c.url)) }
-    });
+    let conf =
+        conf::Conf::load().and_then(|c| if c.url.starts_with("https://") { Ok(c) } else { Err(format!("Este Kitty se instaló sin cifrar ({}) y ya no se actualiza: vuelve a conectarlo.", c.url)) });
     let http = conf.as_ref().is_err_and(|e| e.contains("sin cifrar"));
     let el = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = el.create_proxy();

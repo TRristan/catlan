@@ -514,6 +514,9 @@ fn probe(c: Row) -> Result<()> {
     }
     let name = [c.s("label"), c.s("item_name"), c.s("host")].into_iter().find(|s| !s.is_empty()).unwrap_or("");
     let target = if c.s("kind") == "http" { c.s("url") } else { c.s("host") };
+    if state == Some("down") && old != Some("down") {
+        crate::web::reglas::fire_quiet("down", c.i("item").filter(|i| *i != 0), 0.0, &format!("Cae {name}"), &format!("{name} ({target}): {detail}"));
+    }
     let (subject, text) = if state == Some("down") {
         (format!("catlan: {name}: {detail}"), format!("{name} ({target}): {detail}"))
     } else {
@@ -916,7 +919,7 @@ fn daily_backup() -> Result<()> {
     Ok(())
 }
 
-fn backups() -> Result<Vec<std::path::PathBuf>> {
+pub fn backups() -> Result<Vec<std::path::PathBuf>> {
     let d = DATA.join("backups");
     if !d.exists() {
         return Ok(vec![]);
@@ -1042,6 +1045,9 @@ pub fn save_health(src: &Row, out: &[M], probs: &[String], info: Option<&Map<Str
         p![state, json!(probs).to_string(), err, info.filter(|i| !i.is_empty()).map(|i| Value::Object(i.clone()).to_string()), &src["id"]],
     )?;
     let name = [src.s("label"), src.s("item_name"), src.s("host")].into_iter().find(|s| !s.is_empty()).unwrap_or("");
+    for (_, l, v, _) in out.iter().filter(|m| m.0.starts_with("disk:")) {
+        crate::web::reglas::fire_quiet("disk", src.i("item"), *v, &format!("Disco {l} casi lleno en {name}"), &format!("{name}: el disco {l} está al {v:.0} %."));
+    }
     let host = src.s("host");
     let list: Vec<String> = if probs.is_empty() { err.map(String::from).into_iter().collect() } else { probs.to_vec() };
     let akey = crate::health::alert_state(state, probs);

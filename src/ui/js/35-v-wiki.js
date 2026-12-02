@@ -21,7 +21,9 @@ Object.assign(views, {
       app.innerHTML = `<div class="read">${head(esc(p.title) || 'Sin título', `<span title="${esc(when(p.updated))}">Actualizada ${esc(ago(p.updated))}</span>${p.kitty ? ' · <span class="pill ok" title="Kitty la sugiere a los usuarios de los PCs"><i></i>autoayuda en Kitty</span>' : ''}`,
           `<a class="btn" href="#/wiki/${p.id}/edit">${ui('edit', 16)}Editar</a>${moreBtn}`)}
         <article class="prose">${md(p.body, n) || `<p class="muted">Página vacía. <a href="#/wiki/${p.id}/edit">Empieza a escribir</a>.</p>`}</article>
+        ${hasSteps(p.body) ? '<div id="procs"></div>' : ''}
         <div class="read-foot">${collapsible(`${ui('clock', 16)}Historial <span class="count">${log.length}</span>`, timeline(log))}</div></div>`;
+      if (hasSteps(p.body)) procsCard($('#procs'), p);
       $('#more').onclick = e => menu(e.currentTarget, [
         ['Copiar enlace', () => copy(`[[${p.title}]]`), {icon: 'link'}], '-',
         ['Borrar página', async () => { if (await delUndo([['page', 'pages/' + p.id]], 'Página borrada')) location.hash = '#/wiki'; }, {icon: 'trash', danger: true}]]);
