@@ -18,7 +18,9 @@ function md(src, names = {}) {
     if (list && list !== kind) { out += `</${list}>`; list = false; }
     if (li && !list) { out += `<${kind}>`; list = kind; }
     const h = line.match(/^(#{1,4}) (.*)/);
-    if (li) out += `<li>${inline(li[1])}</li>`;
+    const box = li && li[1].match(/^\[([ xX])\] (.*)/); // paso de procedimiento: - [ ] texto
+    if (box) out += `<li class="task">${box[1] === ' ' ? '☐' : '☑'} ${inline(box[2])}</li>`;
+    else if (li) out += `<li>${inline(li[1])}</li>`;
     else if (h) out += `<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`;
     else if (line.trim()) out += `<p>${inline(line)}</p>`;
   }

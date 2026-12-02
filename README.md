@@ -5,10 +5,10 @@
   <img src="docs/logo/kit/catlan-horizontal.svg" width="300" alt="catlan">
 </picture></h1>
 
-**El gato amigo de los IT.** Monitor, inventario, red, racks, incidencias, PCs y wiki en una sola web: un ejecutable,
+**El gato amigo de los IT.** Monitor, inventario, red, racks, incidencias, PCs, contraseñas y wiki en una sola web: un ejecutable,
 autoalojado y 100 % local.
 
-![Versión](https://img.shields.io/badge/versión-2.3.0-blue)
+![Versión](https://img.shields.io/badge/versión-2.4.1-blue)
 ![Rust](https://img.shields.io/badge/hecho%20en-Rust-b7410e)
 ![Ejecutable](https://img.shields.io/badge/servidor-un%20solo%20ejecutable-success)
 ![Datos](https://img.shields.io/badge/datos-solo%20en%20tu%20servidor-1f9d6a)
@@ -40,18 +40,16 @@ puerto del switch está y qué incidencias tiene abiertas. Con historial de cada
 > **¿Tienes un switch, un NAS, un SAI o un AD a mano?** Casi todo lo de red está probado solo con simuladores.
 > [Pruébalo y cuéntanos](#pruébalo-en-tu-hardware): quien encuentre un fallo entra en el [muro de la fama](HALL_OF_FAME.md). 🏆
 
-## Novedades de la 2.3
+## Novedades de la 2.4
 
-- **Mapa de red en vivo**: las conexiones de los esquemas se ponen en rojo si cae el puerto o el equipo, y engordan
-  con el tráfico.
-- **Copia de configuraciones** de switches y routers (Cisco, HP/Aruba, MikroTik) por SSH, con versiones y cambios
-  línea a línea.
-- **Tráfico** por NetFlow v5/v9, IPFIX y sFlow v5: quién gasta el ancho de banda y en qué.
-- **SAI / UPS** e **impresoras** por SNMP: batería, cortes de luz, tóner y papel, con avisos.
-- **`L:` en el buscador**: en qué switch, puerto y rack está una MAC o una IP.
-- **Equipos nuevos en la red**: barrido cada hora y aviso, una vez por IP.
-- **Página de estado** pública en `/estado` para los usuarios.
-- **Puertos saturados** sin falsas alarmas: 5 minutos seguidos por encima del 90 %.
+- **Gestor de contraseñas del equipo IT**: credenciales de switches, NAS o iDRAC cifradas y ligadas a la ficha del
+  equipo. Solo funciona con **verificación en dos pasos**, cada consulta pide el código y queda registrada.
+- **Cumplimiento ENS · RGPD · NIS2**: un informe para la auditoría, listo para PDF, con lo que catlan y Kitty ya saben.
+- **Procedimientos con checklist**: las páginas de la wiki con `- [ ] paso` se ejecutan y guardan quién hizo cada paso.
+- **Reglas «si pasa X, haz Y»**: si cae un equipo o se llena un disco, incidencia o tarea automática.
+- **Webhooks de entrada**: Veeam, Synology o un script abren incidencias o dejan eventos en catlan.
+- **Nota de salud de la red** (0-100) en el Dashboard, con lo que más la subiría.
+- **Kitty en Rust**, como servicio de Windows y sin PowerShell.
 
 Todo, versión a versión, en [CHANGELOG.md](CHANGELOG.md).
 
@@ -85,6 +83,7 @@ La web va por grupos, como su barra lateral.
 | <img src="docs/screenshots/inventario.png" alt="Inventario"> | **Inventario** · equipos con IP, nº de serie, ubicación, estado y garantía. Altas a mano, en serie o **descubriendo la red** (ping, SNMP y DNS), cambios en lote y exportar a CSV. |
 | <img src="docs/screenshots/equipo.png" alt="Ficha de un equipo"> | **Ficha de cada equipo** · copiar IP, ping al momento, abrir su web, su estado y todo lo que lo menciona: páginas, esquemas, racks, incidencias y syslog. |
 | | **Redes (IPAM)** · subredes con sus IPs libres y en uso, escaneo, **conflictos** (IP repetida o equipo que no está en el inventario) y **equipos nuevos** que aparecen en la red. |
+| | **Contraseñas** · las credenciales del equipo de IT, **cifradas** (clave fuera de la base de datos) y ligadas a la ficha de su equipo, por grupos. **Solo con verificación en dos pasos**: no se activa sin ella, cada consulta pide el código de la app y queda en Actividad y en el historial del equipo. |
 | <img src="docs/screenshots/rack.png" alt="Rack"> | **Racks** · armarios U a U, con bocas de switch, patch panel y PDU anotables. |
 | <img src="docs/screenshots/topologia.png" alt="Topología automática"> | **Esquemas de red** · diagramas con iconos y **topología automática**: catlan lee LLDP, CDP y la tabla MAC de un switch y dibuja qué hay en cada puerto. **En vivo**, con el estado y el tráfico de cada conexión. |
 
@@ -92,12 +91,13 @@ La web va por grupos, como su barra lateral.
 
 | | |
 |---|---|
-| <img src="docs/screenshots/wiki-guia.png" alt="Wiki"> | **Wiki** · procedimientos en Markdown con editor visual e imágenes. `[[#id]]` enlaza un equipo, `[[INC-n]]` una incidencia y `[[Página]]` otra página. Las páginas marcadas para autoayuda las **sugiere Kitty** al usuario. Trae la **Guía de catlan**. |
+| <img src="docs/screenshots/wiki-guia.png" alt="Wiki"> | **Wiki** · procedimientos en Markdown con editor visual e imágenes. `[[#id]]` enlaza un equipo, `[[INC-n]]` una incidencia y `[[Página]]` otra página. Las páginas marcadas para autoayuda las **sugiere Kitty** al usuario. Con pasos `- [ ] paso`, una página es un **procedimiento** que se ejecuta y guarda quién hizo cada paso y cuándo. Trae la **Guía de catlan**, que se pone al día sola mientras no la edites. |
 | | **Actividad** · quién cambió qué, con una foto de cada versión y **deshacer** (`Ctrl+Z`) al borrar. |
+| | **Cumplimiento** · informe **ENS, RGPD y NIS2** con sus artículos: inventario, parches y Windows sin soporte, antivirus, BitLocker, firewall, copias, 2FA, accesos remotos y a contraseñas, incidencias y garantías. Se imprime o se guarda en PDF. |
 | <img src="docs/screenshots/buscador.png" alt="Buscador"> | **Buscador** (`Alt+C` o `/`) · busca en todo; `W:` wiki, `U:` equipos, `T:` incidencias y `L:` **dónde está una MAC o IP**. |
-| <img src="docs/screenshots/opciones.png" alt="Administración"> | **Administración** · usuarios y grupos (edición o solo vista), login con el dominio, avisos con prueba, página de estado, copias de seguridad, actualizaciones y el estado de catlan en **Sistema**. En **Mi cuenta**: foto de perfil, verificación en dos pasos, tema y ayuda. |
+| <img src="docs/screenshots/opciones.png" alt="Administración"> | **Administración** · usuarios y grupos (edición o solo vista), login con el dominio, avisos con prueba, página de estado, copias de seguridad, actualizaciones y el estado de catlan en **Sistema**. En **Automatización**: el gestor de contraseñas, **reglas «si pasa X, haz Y»** (caída o disco lleno → incidencia o tarea) y **webhooks de entrada** para Veeam, Synology o scripts. En **Mi cuenta**: foto de perfil, verificación en dos pasos, tema y ayuda. |
 
-Además: **dashboard** personalizable (arrastrar, agrandar, líneas, barras o tarta), **tutorial** guiado, aviso si dos
+Además: **dashboard** personalizable (arrastrar, agrandar, líneas, barras o tarta) con la **nota de salud de la red**, **tutorial** guiado, aviso si dos
 personas editan lo mismo a la vez, tema claro y oscuro, y la web se adapta al móvil.
 
 <p align="center">
@@ -217,6 +217,8 @@ catlan reparte `kitty.exe` si está **junto a su ejecutable** o en su carpeta de
   pasos** (TOTP).
 - Las credenciales de SNMP, SSH y avisos nunca salen por la web; la copia que se descarga **va cifrada** con una
   contraseña.
+- El **gestor de contraseñas** cifra con la clave `data/vault.key`, que no está en la base de datos: una copia de la
+  base de datos sola no descubre ninguna. Solo se usa con 2FA, y la URL de los webhooks se guarda como hash.
 
 Qué protege catlan, qué no y cómo avisar de un fallo de seguridad: [SECURITY.md](SECURITY.md).
 
@@ -285,6 +287,10 @@ Todo se configura desde la web. Opcionalmente, con variables de entorno:
 catlan descifrar catlan-20261120-1800.catlan data/catlan.db
 ```
 
+> [!IMPORTANT]
+> Si usas el **gestor de contraseñas**, guarda también `data/vault.key` (aparte, en un sitio seguro). Sin ese archivo,
+> una copia restaurada no puede abrir las contraseñas guardadas.
+
 Al arrancar, catlan comprueba la base de datos, aplica las migraciones que falten (con copia antes) y se niega a abrir
 una de una versión más nueva.
 
@@ -315,6 +321,9 @@ IPFIX y sFlow**, y **Active Directory** o **Entra ID** reales. Un fallo de segur
   servicio de SYSTEM) y la ventana vuelve en el siguiente inicio de sesión.
 - La SAI solo por SNMP: los que solo hablan NUT, no por ahora.
 - La imagen de Docker no incluye `kitty.exe`: cópialo a `/data`.
+- Los webhooks de entrada solo por HTTPS: si la herramienta no acepta el certificado autofirmado de catlan, dale uno
+  propio (`CATLAN_CERT`) o pon catlan detrás de un proxy. Probados con peticiones simuladas, no con Veeam ni Synology.
+- El informe de Cumplimiento recoge lo técnico que catlan ve; no sustituye a la auditoría ni a las medidas organizativas.
 - La API no está documentada (sin OpenAPI) y puede cambiar.
 
 ## Rendimiento
@@ -362,7 +371,7 @@ python tests/capturas.py             # rehace docs/screenshots con una empresa i
 ```
 
 GitHub Actions compila y pasa todo en cada cambio (el servidor en Linux, Kitty en Windows). Para publicar una versión:
-sube la versión en `Cargo.toml` y crea la etiqueta (`git tag v2.3.0 && git push --tags`); Actions publica los
+sube la versión en `Cargo.toml` y crea la etiqueta (`git tag vX.Y.Z && git push --tags`); Actions publica los
 ejecutables con su `SHA256SUMS`.
 
 ## Licencia

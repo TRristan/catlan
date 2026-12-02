@@ -80,6 +80,12 @@ fn start(args: &[String]) -> anyhow::Result<()> {
         println!("Usuario inicial: admin / {}", if PASSWORD.is_empty() { "admin (se pide cambiarla al entrar)" } else { "CATLAN_PASSWORD" });
         db::q("INSERT INTO pages(title, body) VALUES(?, ?)", p!["Guía de catlan", GUIDE])?; // guía de uso y de datos en la wiki
     }
+    // la guía de una versión anterior, si nadie la ha editado, pasa a la de esta (si alguien la tocó, es suya y no se toca)
+    db::q(
+        "UPDATE pages SET body=?, updated=CURRENT_TIMESTAMP WHERE title='Guía de catlan' AND body != ?1 \
+         AND NOT EXISTS (SELECT 1 FROM log WHERE kind='page' AND ref=pages.id AND action='editar')",
+        p![GUIDE],
+    )?;
     std::sync::LazyLock::force(&monitor::STARTED);
     // la IP de este equipo en la red (sin enviar nada): 0.0.0.0 no se puede abrir en el navegador
     let lan = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|u| u.connect("10.255.255.255:1").and_then(|_| u.local_addr())).map(|a| a.ip().to_string()).unwrap_or_default();

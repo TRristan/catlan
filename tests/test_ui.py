@@ -61,9 +61,21 @@ try:
         dlg = page.locator("dialog[open]")
         expect(dlg).to_contain_text("Añadir un equipo con Kitty")
         expect(dlg).to_contain_text(PIN)
-        expect(dlg.locator("code").first).to_contain_text(f"[KittyPin]::Set('{PIN}')")
+        expect(dlg.locator("code").first).to_contain_text(f"kitty.exe instalar https://127.0.0.1:{PORT} {PIN}")
         dlg.get_by_role("button", name="Listo").click()
         expect(page.locator("dialog[open]")).to_have_count(0)
+
+        # Lo de la 2.4: cumplimiento, automatización y el gestor de contraseñas (sin 2FA, cerrado)
+        page.goto("/#/cumplimiento")
+        expect(page.locator("#app")).to_contain_text("Cumplimiento ENS")
+        expect(page.locator("#app")).to_contain_text("Nota de salud de la red")
+        page.goto("/#/auto")
+        expect(page.locator("#app")).to_contain_text("Reglas «si pasa X, haz Y»")
+        expect(page.locator("#app")).to_contain_text("activa antes tu verificación en dos pasos")
+        page.goto("/#/boveda")
+        expect(page.locator("#app")).to_contain_text("Gestor de contraseñas desactivado")
+        r = page.request.put("/api/vault", data={"on": True})
+        assert r.status == 403 and "dos pasos" in r.json()["error"], r.text()  # sin 2FA no se activa
 
         assert not errors, errors
         browser.close()

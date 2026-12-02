@@ -15,10 +15,10 @@ async function credsCard(el, item) {
   const [list, gs, items] = await Promise.all([api('secrets' + (item ? '?item=' + item : '')), api('groups'), item ? [] : api('items')]);
   const ro = ME.readonly;
   el.innerHTML = `<section class="card pad${item ? ' mt' : ''}"><h3 class="card-t">${ui('key', 15)}Credenciales <span class="count">${list.length}</span>
-      ${ro ? '' : `<button class="btn ghost sm" id="cr-add" style="margin-left:auto">${ui('plus', 14)}Añadir</button>`}</h3>
+      ${ro ? '' : `<button class="btn ghost sm" id="${item ? 'cr-add' : 'add'}" style="margin-left:auto">${ui('plus', 14)}Añadir</button>`}</h3>
     ${list.length ? `<table class="tbl kv"><tbody>${list.map(s => `<tr data-id="${s.id}"><td><b>${esc(s.name)}</b>${!item && s.item_name ? `<br><a class="small" href="#/inv/${s.item}">${esc(s.item_name)}</a>` : ''}${s.grp_name ? ` <span class="dim small">· solo ${esc(s.grp_name)}</span>` : ''}</td>
         <td class="mono small">${esc(s.user)}</td><td class="small hide-m">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a>` : ''}</td>
-        <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-a="see">${ui('eye', 14)}Ver</button><button class="btn icon ghost sm" data-a="more" aria-label="Más acciones">${ui('more', 16)}</button></td></tr>`).join('')}</tbody></table>`
+        <td style="white-space:nowrap;text-align:right">${ro ? '' : `<button class="btn sm" data-a="see">${ui('eye', 14)}Ver</button>`}<button class="btn icon ghost sm" data-a="more" aria-label="Más acciones">${ui('more', 16)}</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted small">Ninguna todavía. Se guardan cifradas; verlas pide el código de tu app y queda registrado.</p>'}</section>`;
   const form = async (s = {}) => {
     const f = await dialog(`<h3>${s.id ? 'Editar credencial' : 'Nueva credencial'}</h3><div class="fields">
@@ -34,10 +34,10 @@ async function credsCard(el, item) {
     try { await api('secrets' + (s.id ? '/' + s.id : ''), s.id ? 'PUT' : 'POST', {...d, item: item || num(d.item), grp: num(d.grp)}); } catch { return; }
     toast('Credencial guardada'); credsCard(el, item);
   };
-  el.querySelector('#cr-add') && (el.querySelector('#cr-add').onclick = () => form());
+  const add = el.querySelector(item ? '#cr-add' : '#add'); if (add) add.onclick = () => form();
   el.querySelectorAll('tr[data-id]').forEach(tr => {
     const s = list.find(x => x.id === +tr.dataset.id);
-    tr.querySelector('[data-a="see"]').onclick = async () => {
+    if (!ro) tr.querySelector('[data-a="see"]').onclick = async () => {
       const f = await dialog(`<h3>Ver «${esc(s.name)}»</h3><p>Queda registrado que la has visto.</p>
         <div class="field"><label for="cr-c">Código de tu app de autenticación</label><input id="cr-c" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus></div>`, {ok: 'Ver'});
       if (!f) return;
