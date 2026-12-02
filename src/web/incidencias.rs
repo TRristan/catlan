@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 const TASK_COLS: [&str; 4] = ["notas", "pendiente", "hoy", "hecho"];
 const INC_COLS: [&str; 9] = ["title", "body", "status", "priority", "assignee", "grp", "item", "parent", "status_page"];
 const DONE: [&str; 2] = ["resuelta", "cerrada"];
-const INC: &str = "SELECT n.*, u.name AS assignee_name, g.name AS grp_name, i.name AS item_name, a.name AS author_name, \
+const INC: &str = "SELECT n.*, u.name AS assignee_name, g.name AS grp_name, i.name AS item_name, COALESCE(a.name, (SELECT who FROM notes WHERE incident = n.id ORDER BY id LIMIT 1)) AS author_name, \
     (SELECT count(*) FROM notes WHERE incident = n.id AND change = 0) AS notes, p.title AS parent_title, \
     (SELECT count(*) FROM incidents h WHERE h.parent = n.id) AS children FROM incidents n LEFT JOIN incidents p ON p.id = n.parent \
     LEFT JOIN users u ON u.id = n.assignee \

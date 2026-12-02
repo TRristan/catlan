@@ -16,23 +16,28 @@ async function spotlight() {
   anim(el.firstChild, [{opacity: 0, transform: 'translateY(-14px) scale(.96)'}, {opacity: 1, transform: 'none'}], {duration: 460, easing: 'cubic-bezier(.34,1.45,.64,1)'});
   inp.focus();
   const close = () => {
-    if (!spotEl) return; spotEl = null;
+    if (spotEl !== el) return; spotEl = null; // otro buscador abierto después no es este
     const a = anim(el, [{opacity: 1}, {opacity: 0}], {duration: 160, easing: 'ease-in', fill: 'forwards'});
     anim(el.firstChild, [{transform: 'none'}, {transform: 'translateY(-8px) scale(.97)'}], {duration: 160, easing: 'ease-in', fill: 'forwards'});
     a ? a.finished.then(() => el.remove()) : el.remove();
     back?.focus?.();
   };
   el.onclick = e => { if (e.target === el) close(); };
+  // Esc aunque el foco no esté en el campo, y cerrado al cambiar de pantalla (Atrás del navegador)
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  addEventListener('hashchange', close, {once: true});
   // Todo lo buscable, ya con su icono, enlace y textos donde buscar
-  const [pages, items, incs, maps] = await Promise.all([api('pages'), api('items'), api('incidents').catch(() => []), api('maps')]);
+  const [pages, items, incs, maps, creds] = await Promise.all([api('pages'), api('items'), api('incidents').catch(() => []), api('maps'),
+    ME.totp ? fetch('/api/secrets').then(r => r.ok ? r.json() : []).catch(() => []) : []]); // sin 2FA o sin gestor: nada, sin avisos
   const all = [
     ...pages.map(x => ({k: 'page', ic: 'book', t: x.title || 'Sin título', sub: excerpt(x.body), more: x.body, go: '#/wiki/' + x.id})),
     ...items.map(x => ({k: 'item', ic: 'box', t: x.name || 'Sin nombre', sub: [x.kind, x.ip, x.location].filter(Boolean).join(' · '), uid: `[[#${x.id}]]`,
       more: [x.ip, x.serial, x.location, x.kind, x.status, x.notes, '#' + x.id].join(' '), go: '#/inv/' + x.id})),
     ...incs.map(x => ({k: 'incident', ic: 'ticket', t: `${incId(x.id)} ${x.title}`, sub: [x.status, x.priority, x.assignee_name, x.item_name].filter(Boolean).join(' · '), more: x.body, go: '#/inc/' + x.id, done: !incOpen(x)})),
     ...maps.map(x => ({k: x.type === 'rack' ? 'rack' : 'map', ic: x.type === 'rack' ? 'rack' : 'nodes', t: x.name, sub: x.type === 'rack' ? 'Rack' : 'Esquema', more: '', go: `#/${x.type === 'rack' ? 'racks' : 'maps'}/${x.id}`})),
+    ...creds.map(x => ({k: 'secret', ic: 'key', t: x.name, sub: [x.item_name, x.user].filter(Boolean).join(' · '), more: x.url, go: x.item ? '#/inv/' + x.item : '#/boveda'})),
     ...(monData?.checks || []).map(x => ({k: 'check', ic: 'signal', t: monName(x), sub: `Monitor · ${x.host}`, more: x.host, go: '#/monitor'}))];
-  const GROUP = {page: 'Wiki', item: 'Equipos', incident: 'Incidencias', map: 'Esquemas', rack: 'Racks', check: 'Monitor', soft: 'Programas instalados', loc: 'Dónde está'};
+  const GROUP = {page: 'Wiki', item: 'Equipos', incident: 'Incidencias', map: 'Esquemas', rack: 'Racks', check: 'Monitor', secret: 'Contraseñas', soft: 'Programas instalados', loc: 'Dónde está'};
   let res = [], act = 0, mode = '', soft = [], softQ = '', softT, loc = [], locQ = null, qNow = '';
   // «L: aa:bb:cc…» o «L: 10.0.0.7»: catlan lee la tabla MAC de los switches (tarda), así que solo con Intro
   const findLoc = async q => {

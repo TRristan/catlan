@@ -103,13 +103,16 @@ impl Ctx {
         let txt = |k: &str, n: usize| b.get(k).filter(|v| !v.is_null()).map(|v| trunc(py_str(v).trim(), n)).unwrap_or_default();
         let opt = |k: &str| b.get(k).and_then(Value::as_i64);
         let (name, pw) = (txt("name", 120), b.get("password").and_then(Value::as_str).unwrap_or(""));
+        let (user, url, notes, item, grp) = (txt("user", 200), txt("url", 500), txt("notes", 4000), opt("item"), opt("grp"));
+        if !url.is_empty() && !url.starts_with("https://") && !url.starts_with("http://") {
+            return bad("la dirección empieza por http:// o https://");
+        }
         if name.is_empty() {
             return bad("ponle un nombre (por ejemplo «admin del switch»)");
         }
         if pw.len() > 4000 {
             return bad("contraseña demasiado larga");
         }
-        let (user, url, notes, item, grp) = (txt("user", 200), txt("url", 500), txt("notes", 4000), opt("item"), opt("grp"));
         let snap = json!({"name": name, "user": user, "url": url, "item": item, "grp": grp}); // nunca la contraseña
         let id = if self.req.method == "POST" {
             if pw.is_empty() {

@@ -76,7 +76,7 @@ Object.assign(views, {
           ${ks.length ? `<div class="inc-kids${open ? ' open' : ''}"><div>${ks.map(k => node(k)).join('')}</div></div>` : ''}</div>`;
       };
       crumbs([['Incidencias']]);
-      app.innerHTML = head('Incidencias', `${sets.open.length} abiertas · ${sets.mine.length} para ti o tus grupos`, `<button class="btn pri" id="add">${ui('plus', 16)}Nueva incidencia</button>`)
+      app.innerHTML = head('Incidencias', `${sets.open.length} ${sets.open.length === 1 ? 'abierta' : 'abiertas'} · ${sets.mine.length} para ti o tus grupos`, `<button class="btn pri" id="add">${ui('plus', 16)}Nueva incidencia</button>`)
         + `<div class="seg" id="if" style="margin-bottom:16px">${[['open', 'Abiertas'], ['mine', 'Mías'], ['all', 'Todas'], ['closed', 'Cerradas']].map(([k, t]) => `<button data-v="${k}" class="${k === incFilter ? 'on' : ''}">${t} <span class="dim">${sets[k].length}</span></button>`).join('')}</div>`
         + (shown.length ? `<div class="rows stagger inc-tree" id="itree">${roots.map((n, i) => node(n, i)).join('')}</div>`
           : empty('ticket', incFilter === 'mine' ? 'Nada pendiente para ti' : incFilter === 'closed' ? 'Aún no hay ninguna cerrada' : 'Sin incidencias', all.length ? 'Nada coincide con este filtro.' : 'Abre una cuando algo falle y asígnala a una persona o a un grupo; cada cambio y cada nota quedan en su historial.'));

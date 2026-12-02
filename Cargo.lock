@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "catlan"
-version = "2.4.0"
+version = "2.4.1"
 dependencies = [
  "aes",
  "anyhow",
@@ -2037,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "kitty"
-version = "2.4.0"
+version = "2.4.1"
 dependencies = [
  "chrono",
  "getrandom 0.2.17",

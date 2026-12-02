@@ -64,7 +64,7 @@
 .prose h2,.prose h3,.prose h4,.prose h5{color:var(--tx);letter-spacing:-.018em;line-height:1.25;margin:1.8em 0 .55em}
 .prose h2{font-size:23px}.prose h3{font-size:19px}.prose h4{font-size:16.5px}.prose h5{font-size:15px}
 .prose p{margin:0 0 1.05em}
-.prose ul{margin:0 0 1.1em;padding-left:1.3em}.prose li{margin:.3em 0;padding-left:.2em}.prose li::marker{color:var(--tx3)}
+.prose ul{margin:0 0 1.1em;padding-left:1.3em}.prose li{margin:.3em 0;padding-left:.2em}.prose li::marker{color:var(--tx3)}.prose li.task{list-style:none;margin-left:-1.1em}
 .prose a{text-decoration:underline;text-decoration-color:var(--acc-line);text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
 .prose a:hover{text-decoration-color:var(--acc)}
 a.ref,a.iref{text-decoration:none;color:inherit;display:inline-flex;align-items:center;gap:5px;padding:0 .5em;border-radius:7px;background:var(--acc-soft);font-weight:560;font-size:.94em;transition:background .2s}

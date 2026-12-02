@@ -33,6 +33,12 @@ da por hecho y lo que hace cada parte.
   llega directo del proveedor por TLS y se comprueban emisor, destinatario, caducidad y nonce. Los motivos de un fallo
   van por código, no como texto en la dirección. Un usuario del dominio nunca toma un usuario local con el mismo nombre.
 - **Secretos** (SNMP, SMTP, webhooks, el secreto del cliente OIDC): nunca salen por la API. La copia que se descarga de la web va cifrada.
+- **Gestor de contraseñas.** Cada credencial se cifra (PBKDF2-SHA256 + SHAKE-256, autenticada con HMAC) con la clave
+  `data/vault.key`, que no está en la base de datos. Solo se activa y se usa con verificación en dos pasos; cada
+  contraseña que se ve pide el código de la app en ese momento (5 fallos y 15 minutos de espera) y queda en Actividad
+  con quién, cuándo y desde qué IP. Los usuarios de solo vista ven la lista, pero no las contraseñas.
+- **Webhooks de entrada.** La URL lleva un token aleatorio de 192 bits; catlan guarda solo su SHA-256, lo compara en
+  tiempo constante y cuenta los fallos en el límite de intentos por IP.
 
 ### Lo que no protege
 
@@ -50,8 +56,8 @@ da por hecho y lo que hace cada parte.
 - **Kitty instalados antes de la 2.0**: siguen enviando el estado por HTTP en claro, sin anclaje. Reinstálalos.
 - **La primera vez** que pulsas «Conectar este PC» en un Kitty descargado, este se fía de quien conteste en la red
   (como SSH la primera vez). El comando copiado de la web no tiene ese problema: lleva la huella dentro.
-- **El servidor de catlan.** Quien entre en la máquina o en `data/` tiene la base de datos, la clave del certificado y
-  las copias diarias.
+- **El servidor de catlan.** Quien entre en la máquina o en `data/` tiene la base de datos, la clave del certificado,
+  las copias diarias y `vault.key`, con la que se abren las contraseñas del gestor.
 
 ### Lo que tiene que hacer quien lo instala
 
@@ -60,7 +66,8 @@ da por hecho y lo que hace cada parte.
    **Administración → Sistema**).
 3. Si catlan sale de la red local, ponerlo detrás de un proxy con un certificado de verdad, con su IP en
    `CATLAN_PROXIES`, o darle uno propio con `CATLAN_CERT` y `CATLAN_KEY`.
-4. Proteger la carpeta `data/` y sus copias como cualquier otra base de datos con contraseñas.
+4. Proteger la carpeta `data/` y sus copias como cualquier otra base de datos con contraseñas, y guardar
+   `data/vault.key` aparte si usas el gestor de contraseñas.
 5. Reinstalar Kitty en los PCs que lo tenían de antes de la 2.0.
 6. Con usuarios del dominio: dar acceso solo a grupos concretos (no a «Usuarios del dominio») y mantener `admin` local
    con contraseña larga y verificación en dos pasos para cuando el dominio no conteste.

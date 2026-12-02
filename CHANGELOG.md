@@ -3,6 +3,25 @@
 Cada versión, lo que cambia para quien usa catlan. Sigue [SemVer](https://semver.org/lang/es/): el primer número sube
 cuando hay que hacer algo a mano al actualizar.
 
+## 2.4.1
+
+### Cambia
+- La **Guía de catlan** de la wiki se pone al día sola con cada versión mientras nadie la haya editado; ahora cuenta
+  todo lo de la 2.4 y corrige lo que estaba desfasado (cómo se instala Kitty, qué envía, dónde está la 2FA).
+- **Alt+C** encuentra también las credenciales del gestor (nombre, equipo y usuario; nunca la contraseña) y **Nuevo**
+  tiene **Contraseña…**.
+- En la wiki, los pasos `- [ ]` y `- [x]` se ven como casillas ☐ y ☑.
+- El tutorial y el README hablan de las contraseñas, el cumplimiento, los procedimientos y la automatización.
+
+### Arreglado
+- Las incidencias abiertas por una regla, un webhook o Kitty decían «Abierta por —»; ahora dicen quién.
+- «1 abiertas» en Incidencias.
+- El buscador se cerraba solo con Esc dentro del campo; ahora también fuera de él y al cambiar de pantalla.
+- Los usuarios de solo vista ya no ven el botón «Ver» de una contraseña que luego no les dejaba verla.
+
+### Seguridad
+- La dirección de una credencial solo admite `http://` o `https://` (un enlace `javascript:` ejecutaba código al pulsarlo).
+
 ## 2.4.0
 
 ### Nuevo

@@ -5,10 +5,10 @@
   <img src="docs/logo/kit/catlan-horizontal.svg" width="300" alt="catlan">
 </picture></h1>
 
-**The IT team's best friend, a cat.** Monitoring, inventory, network, racks, tickets, PCs and wiki in a single web app:
+**The IT team's best friend, a cat.** Monitoring, inventory, network, racks, tickets, PCs, passwords and wiki in a single web app:
 one binary, self-hosted and 100 % local.
 
-![Version](https://img.shields.io/badge/version-2.3.0-blue)
+![Version](https://img.shields.io/badge/version-2.4.1-blue)
 ![Rust](https://img.shields.io/badge/made%20in-Rust-b7410e)
 ![Binary](https://img.shields.io/badge/server-single%20binary-success)
 ![Data](https://img.shields.io/badge/data-only%20on%20your%20server-1f9d6a)
@@ -44,16 +44,16 @@ switch port it's on and which tickets it has open. With a history of every chang
 > **Got a switch, a NAS, a UPS or an AD at hand?** Almost all the network code has only been tested with simulators.
 > [Try it and tell us](#test-it-on-your-hardware): anyone who finds a bug goes on the [hall of fame](HALL_OF_FAME.md). 🏆
 
-## What's new in 2.3
+## What's new in 2.4
 
-- **Live network map**: links in diagrams turn red when the port or device goes down, and get thicker with traffic.
-- **Config backup** of switches and routers (Cisco, HP/Aruba, MikroTik) over SSH, with versions and line-by-line diffs.
-- **Traffic** via NetFlow v5/v9, IPFIX and sFlow v5: who uses the bandwidth and on what.
-- **UPS** and **printers** over SNMP: battery, power cuts, toner and paper, with alerts.
-- **`L:` in search**: which switch, port and rack a MAC or IP is on.
-- **New devices on the network**: hourly sweep and an alert, once per IP.
-- Public **status page** at `/estado` for your users.
-- **Saturated ports** without false alarms: 5 minutes in a row above 90 %.
+- **IT team password manager**: switch, NAS or iDRAC credentials, encrypted and linked to the device's page. It only
+  works with **two-factor authentication**; every lookup asks for the code and is logged.
+- **ENS · GDPR · NIS2 compliance**: an audit-ready report, printable to PDF, built from what catlan and Kitty already know.
+- **Checklist procedures**: wiki pages with `- [ ] step` can be run, recording who did each step and when.
+- **"If X happens, do Y" rules**: a device goes down or a disk fills up → automatic ticket or task.
+- **Inbound webhooks**: Veeam, Synology or any script can open tickets or log events in catlan.
+- **Network health score** (0-100) on the dashboard, with what would raise it most.
+- **Kitty in Rust**, as a Windows service and without PowerShell.
 
 Everything, version by version, in [CHANGELOG.md](CHANGELOG.md).
 
@@ -87,6 +87,7 @@ The web app is organized in groups, like its sidebar.
 | <img src="docs/screenshots/inventario.png" alt="Inventory"> | **Inventario (Inventory)** · devices with IP, serial number, location, status and warranty. Add them by hand, in bulk or by **discovering the network** (ping, SNMP and DNS), bulk edits and CSV export. |
 | <img src="docs/screenshots/equipo.png" alt="Device page"> | **Device page** · copy IP, instant ping, open its web UI, its status and everything that mentions it: pages, diagrams, racks, tickets and syslog. |
 | | **Redes (IPAM)** · subnets with free and used IPs, scanning, **conflicts** (duplicate IP or a device not in the inventory) and **new devices** showing up on the network. |
+| | **Contraseñas (Passwords)** · the IT team's credentials, **encrypted** (key kept outside the database) and linked to each device, per group. **Two-factor only**: it can't be enabled without it, and every lookup asks for the app code and is logged in Activity and in the device's history. |
 | <img src="docs/screenshots/rack.png" alt="Rack"> | **Racks** · cabinets U by U, with annotatable switch ports, patch panels and PDUs. |
 | <img src="docs/screenshots/topologia.png" alt="Automatic topology"> | **Esquemas de red (Network diagrams)** · diagrams with icons and **automatic topology**: catlan reads a switch's LLDP, CDP and MAC table and draws what's on each port. **Live**, with each link's status and traffic. |
 
@@ -94,12 +95,13 @@ The web app is organized in groups, like its sidebar.
 
 | | |
 |---|---|
-| <img src="docs/screenshots/wiki-guia.png" alt="Wiki"> | **Wiki** · Markdown procedures with a visual editor and images. `[[#id]]` links a device, `[[INC-n]]` a ticket and `[[Page]]` another page. Pages marked for self-help are **suggested by Kitty** to users. Ships with the **catlan guide**. |
+| <img src="docs/screenshots/wiki-guia.png" alt="Wiki"> | **Wiki** · Markdown procedures with a visual editor and images. `[[#id]]` links a device, `[[INC-n]]` a ticket and `[[Page]]` another page. Pages marked for self-help are **suggested by Kitty** to users. With `- [ ] step` lines a page becomes a **procedure** you run, recording who did each step and when. Ships with the **catlan guide**, which updates itself as long as you don't edit it. |
 | | **Actividad (Activity)** · who changed what, with a snapshot of every version and **undo** (`Ctrl+Z`) on delete. |
+| | **Cumplimiento (Compliance)** · an **ENS, GDPR and NIS2** report with the relevant articles: inventory, patches and unsupported Windows, antivirus, BitLocker, firewall, backups, 2FA, remote and password access, tickets and warranties. Print it or save it as PDF. |
 | <img src="docs/screenshots/buscador.png" alt="Search"> | **Search** (`Alt+C` or `/`) · searches everything; `W:` wiki, `U:` devices, `T:` tickets and `L:` **where a MAC or IP is**. |
-| <img src="docs/screenshots/opciones.png" alt="Administration"> | **Administración (Administration)** · users and groups (edit or view-only), domain login, alerts with a test button, status page, backups, updates and catlan's own health under **Sistema** (System). Under **Mi cuenta** (My account): profile picture, two-factor, theme and help. |
+| <img src="docs/screenshots/opciones.png" alt="Administration"> | **Administración (Administration)** · users and groups (edit or view-only), domain login, alerts with a test button, status page, backups, updates and catlan's own health under **Sistema** (System). Under **Automatización** (Automation): the password manager, **"if X, do Y" rules** (device down or disk full → ticket or task) and **inbound webhooks** for Veeam, Synology or scripts. Under **Mi cuenta** (My account): profile picture, two-factor, theme and help. |
 
-Plus: a customizable **dashboard** (drag, resize, line, bar or pie charts), a guided **tutorial**, a warning when two
+Plus: a customizable **dashboard** (drag, resize, line, bar or pie charts) with the **network health score**, a guided **tutorial**, a warning when two
 people edit the same thing, light and dark theme, and a mobile-friendly layout.
 
 <p align="center">
@@ -221,6 +223,8 @@ catlan serves `kitty.exe` if it's **next to its binary** or in its data folder (
   authentication** (TOTP).
 - SNMP, SSH and alert credentials never leave through the web app; the downloadable backup **is encrypted** with a
   password.
+- The **password manager** encrypts with the key in `data/vault.key`, which isn't in the database: a copy of the
+  database alone reveals nothing. It only works with 2FA, and the webhook URL is stored as a hash.
 
 What catlan protects, what it doesn't, and how to report a security bug: [SECURITY.md](SECURITY.md).
 
@@ -288,6 +292,10 @@ Everything is configured from the web app. Optionally, with environment variable
 catlan descifrar catlan-20261120-1800.catlan data/catlan.db
 ```
 
+> [!IMPORTANT]
+> If you use the **password manager**, also back up `data/vault.key` (separately, somewhere safe). Without it, a
+> restored backup can't open the stored passwords.
+
 At startup, catlan checks the database, applies missing migrations (with a copy first) and refuses to open one from a
 newer version.
 
@@ -319,6 +327,9 @@ sFlow** exporters, and real **Active Directory** or **Entra ID**. Security bugs 
   comes back at the next login.
 - UPS over SNMP only: NUT-only devices aren't supported yet.
 - The Docker image doesn't include `kitty.exe`: copy it to `/data`.
+- Inbound webhooks are HTTPS only: if the tool rejects catlan's self-signed certificate, give catlan your own
+  (`CATLAN_CERT`) or put it behind a proxy. Tested with simulated requests, not with Veeam or Synology.
+- The compliance report covers the technical side catlan can see; it doesn't replace the audit or organizational measures.
 - The API isn't documented (no OpenAPI) and may change.
 
 ## Performance
@@ -366,7 +377,7 @@ python tests/capturas.py             # regenerates docs/screenshots with a made-
 ```
 
 GitHub Actions builds and runs everything on every change (the server on Linux, Kitty on Windows). To publish a
-version: bump it in `Cargo.toml` and create the tag (`git tag v2.3.0 && git push --tags`); Actions publishes the
+version: bump it in `Cargo.toml` and create the tag (`git tag vX.Y.Z && git push --tags`); Actions publishes the
 binaries with their `SHA256SUMS`.
 
 ## License
