@@ -18,6 +18,8 @@ cuando hay que hacer algo a mano al actualizar.
 - «1 abiertas» en Incidencias.
 - El buscador se cerraba solo con Esc dentro del campo; ahora también fuera de él y al cambiar de pantalla.
 - Los usuarios de solo vista ya no ven el botón «Ver» de una contraseña que luego no les dejaba verla.
+- Las pruebas de integración (API y navegador) vuelven a pasar: esperaban la migración 39 y el instalador de Kitty por
+  PowerShell; ahora cubren también Cumplimiento, Automatización y el gestor de contraseñas.
 
 ### Seguridad
 - La dirección de una credencial solo admite `http://` o `https://` (un enlace `javascript:` ejecutaba código al pulsarlo).
