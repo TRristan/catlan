@@ -3,7 +3,25 @@
 Cada versión, lo que cambia para quien usa catlan. Sigue [SemVer](https://semver.org/lang/es/): el primer número sube
 cuando hay que hacer algo a mano al actualizar.
 
-## Sin publicar
+## 2.4.0
+
+### Nuevo
+- **Gestor de contraseñas del equipo IT** (Infraestructura → **Contraseñas**, y en la ficha de cada equipo).
+  Credenciales de switches, NAS, iDRAC… cifradas, ligadas al equipo y, si quieres, solo para un grupo. **Solo se
+  activa con la verificación en dos pasos**: quien lo activa (Administración → Automatización) tiene que tenerla, y sin
+  ella no se ve nada. Ver una contraseña pide el código de la app y queda en Actividad y en el historial del equipo. La
+  clave que las cifra está en `data/vault.key`, fuera de la base de datos: **guárdala aparte** de las copias.
+- **Cumplimiento ENS · RGPD · NIS2**: un informe para auditoría, listo para imprimir o guardar en PDF, con lo que
+  catlan ya sabe: inventario, parches (y Windows sin soporte), antivirus, BitLocker, firewall, copias, 2FA, accesos
+  remotos y a contraseñas, incidencias y garantías, cada apartado con sus artículos.
+- **Procedimientos con checklist**: una página de la wiki con pasos `- [ ] paso` se **ejecuta**, y cada paso guarda
+  quién lo marcó y cuándo (altas, bajas, cambio de tóner…).
+- **Reglas «si pasa X, haz Y»** (Administración → Automatización): si cae un equipo o un disco pasa del umbral, abre
+  una incidencia o crea una tarea en el tablero de alguien. No repite mientras siga abierta.
+- **Webhooks de entrada**: Veeam, Synology o cualquier script avisan a catlan por https. Si algo falla se abre una
+  incidencia; si va bien queda como evento, y las copias cuentan en Cumplimiento.
+- **Nota de salud de la red** de 0 a 100 en el Dashboard (parches, garantías, discos, copias y equipos vigilados), con
+  lo que más la subiría.
 
 ### Cambia
 - **Kitty, todo en Rust y sin PowerShell.** La información del PC (sistema, modelo, nº de serie, Visor de eventos,
@@ -25,6 +43,9 @@ cuando hay que hacer algo a mano al actualizar.
   volver a conectarlo.
 - Cambiar la IP o el puerto de un equipo de Hardware borra sus credenciales: no se mandan a otro equipo.
 - La copia diaria de la base de datos no frena el monitor y termina aunque Kitty escriba sin parar.
+
+### Seguridad
+- `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620), que usa la copia de configuraciones por SSH.
 
 ## 2.3.0
 
